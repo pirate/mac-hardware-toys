@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="80" viewBox="0 0 128 80">
 <title>lid-angle</title>
 <rect width="128" height="80" rx="3" fill="#101010"/>
-<g stroke-linejoin="round" stroke-linecap="round">
+<g transform="translate(20 5) scale(.86)" stroke-linejoin="round" stroke-linecap="round">
 <path data-part="lid" d="M30 58 17 11l5-2 16 47" fill="#f5f5f0" stroke="#f5f5f0" stroke-width="2.7"/>
 <path d="M31 58h72l10 5-3 3H32Z" fill="#101010" stroke="#f5f5f0" stroke-width="2.5"/>
 <path d="M37 54 61 14" fill="none" stroke="#a5a5a0" stroke-width="1.6" stroke-dasharray="4 4"/>

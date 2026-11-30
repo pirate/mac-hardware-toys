@@ -1,4 +1,4 @@
-import { paintDemoArt } from './demos.js';
+import { loadCommandSvg, paintDemoArt } from './demos.js';
 
 export { createOutputDriver } from './outputs.js';
 
@@ -97,7 +97,6 @@ function icon(name, canvas) {
 }
 
 const sourceArt = new WeakMap();
-const svgTemplates = new Map();
 
 function clearSourceArt(canvas) {
   sourceArt.get(canvas)?.svg?.remove();
@@ -156,16 +155,8 @@ function drawSourceArt(canvas, name, state, time, img, x, y, width, height) {
     sourceArt.set(canvas,layer);
     // Each hero owns a separate SVG tree. The source card may be scrolled
     // offscreen while the pinned instrument continues reading the same model.
-    if (!svgTemplates.has(name)) {
-      svgTemplates.set(name,fetch(img.src).then(async response => {
-        if (!response.ok) return null;
-        const svg=new DOMParser().parseFromString(await response.text(),'image/svg+xml').documentElement;
-        return svg.hasAttribute('viewBox') ? svg : null;
-      }).catch(() => null));
-    }
-    svgTemplates.get(name).then(template => {
-      if (!template || sourceArt.get(canvas)!==layer || !canvas.isConnected) return;
-      const svg=document.importNode(template,true);
+    loadCommandSvg(img.src).then(svg => {
+      if (sourceArt.get(canvas)!==layer || !canvas.isConnected) return;
       layer.svg=svg;
       layer.parts=Object.fromEntries([...svg.querySelectorAll('[data-part]')].map(el => [el.dataset.part,el]));
       svg.setAttribute('class','hardware-source');
@@ -174,7 +165,7 @@ function drawSourceArt(canvas, name, state, time, img, x, y, width, height) {
       canvas.after(svg);
       const scene=latestScene.get(canvas);
       if (scene) drawHardware(canvas,...scene);
-    });
+    }).catch(() => { /* The canvas keeps its standalone instrument drawing. */ });
   }
   if (!layer.svg) return;
   const left=canvas.offsetLeft+x-width/2, top=canvas.offsetTop+y-height/2;
