@@ -2,6 +2,7 @@
 
 import io
 import os
+import plistlib
 import signal
 import unittest
 from unittest.mock import Mock, patch
@@ -42,10 +43,13 @@ class CommandTests(unittest.TestCase):
         controller.__exit__ = Mock(return_value=False)
         clock = Clock()
         events = []
-        controller.play.side_effect = lambda **kw: events.append((clock.now, kw))
+        def capture(value):
+            hz, level, duration = value
+            events.append((clock.now, {"frequency": hz, "level": level, "duration": duration}))
+        controller.write.side_effect = capture
         with (
             patch.object(command, "parse_args", return_value=command.parse_args(argv)),
-            patch("lib.trackpad.TrackpadController", return_value=controller) as factory,
+            patch("lib.output_bus.Output", return_value=controller) as factory,
             patch("lib.signal_stream.is_tty_stdin", return_value=False),
             patch.object(FloatSignalReader, "from_stdin", return_value=reader) as read,
             patch.object(command.time, "monotonic", clock.monotonic),
@@ -126,10 +130,10 @@ class CommandTests(unittest.TestCase):
         controller = Mock()
         controller.__enter__ = Mock(return_value=controller)
         controller.__exit__ = Mock(return_value=False)
-        controller.play.side_effect = KeyboardInterrupt
+        controller.write.side_effect = KeyboardInterrupt
         with (
             patch.object(command, "parse_args", return_value=command.parse_args(["--pulse=1"])),
-            patch("lib.trackpad.TrackpadController", return_value=controller),
+            patch("lib.output_bus.Output", return_value=controller),
         ):
             self.assertEqual(command.main(), 0)
         controller.__exit__.assert_called_once()
@@ -138,7 +142,7 @@ class CommandTests(unittest.TestCase):
     def test_hardware_failure_is_reported_without_traceback(self):
         with (
             patch.object(command, "parse_args", return_value=command.parse_args(["--pulse=1"])),
-            patch("lib.trackpad.TrackpadController", side_effect=RuntimeError("no motor")),
+            patch("lib.output_bus.Output", side_effect=RuntimeError("no motor")),
             patch("sys.stderr", new=io.StringIO()) as err,
         ):
             self.assertEqual(command.main(), 1)
@@ -163,6 +167,41 @@ class HardwareTests(unittest.TestCase):
         controller.play(frequency=200, duration=0.02, level=2)
         controller._mt.MTActuationActuate.assert_called_once_with(5, 1, 0, 1, 0)
         self.assertEqual([c.args[0] for c in controller._cf.CFRelease.call_args_list], [3, 4, 5])
+
+    def test_two_clients_share_one_waveform_without_restarting_expired_bursts(self):
+        from lib.output_bus import open_backend
+
+        controller = self.controller()
+        def waveform():
+            payload = controller._cf.CFDataCreate.call_args.args[1]
+            return plistlib.loads(payload)["Tones"]
+
+        clock = Clock()
+        with (
+            patch("lib.haptics_output.TrackpadController", return_value=controller),
+            patch("lib.haptics_output.time.monotonic", clock.monotonic),
+        ):
+            backend = open_backend("trackpad-vibration", {})
+            first, second = [220, .5, .04], [440, .25, .02]
+            backend.render([first])
+            clock.sleep(.01)
+            backend.render([first, second])
+            tones = waveform()
+            self.assertEqual([t["FrequencykHz"] for t in tones], [.22, .44])
+            self.assertAlmostEqual(tones[0]["DurationMS"], 30)
+            self.assertAlmostEqual(tones[1]["DurationMS"], 20)
+            self.assertAlmostEqual(tones[0]["Amplitude"] / tones[1]["Amplitude"], 2)
+            self.assertAlmostEqual(controller._mt.MTActuationActuate.call_args.args[3], .75)
+            clock.sleep(.05)
+            # A client's old event remains on the bus until its next write.
+            # Only the other client's fresh, byte-identical event should play.
+            backend.render([first, list(second)])
+            self.assertEqual([t["FrequencykHz"] for t in waveform()], [.44])
+            self.assertAlmostEqual(waveform()[0]["DurationMS"], 20)
+            backend.restore()
+            self.assertEqual(controller._mt.MTActuationActuate.call_args.args[3], 0)
+            backend.close()
+            controller._mt.MTActuatorClose.assert_called_once_with(1)
 
     def test_driver_failure_releases_actuation(self):
         controller = self.controller()

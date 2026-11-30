@@ -183,7 +183,7 @@ def main() -> int:
     if args.set_percent is not None and (args.set_percent < 0 or args.set_percent > 100):
         raise SystemExit("--set must be between 0 and 100")
 
-    from lib.hardware import DisplayBrightnessController
+    from lib.output_bus import Output
     from lib.signal_stream import FloatSignalReader, is_tty_stdin
 
     lo = clamp01(args.min_level)
@@ -199,13 +199,10 @@ def main() -> int:
         except EOFError:
             return 0
 
-    controller = DisplayBrightnessController()
-    if not controller.available:
-        raise SystemExit("display brightness control is unavailable on this system")
-
-    def set_level(level: float) -> None:
-        if not controller.set(level):
-            raise SystemExit("screen-brightness: display rejected the brightness setting")
+    if args.pulse == 0:
+        return 0
+    controller = Output("screen-brightness", restore=not args.no_restore)
+    set_level = controller.write
 
     control_mode = (args.pulse is not None) or (args.set_percent is not None)
     if control_mode:
@@ -230,10 +227,10 @@ def main() -> int:
                 time.sleep(min(0.05, end_t - now))
 
         if args.pulse is None:
-            set_level(target_level)
+            with controller:
+                controller.set(target_level)
             return 0
 
-        initial_level = controller.get()
         count = int(args.pulse)
         try:
             for i in range(count):
@@ -246,11 +243,9 @@ def main() -> int:
                     _sleep_while_running(float(args.off_time))
             return 0
         finally:
-            if not args.no_restore and initial_level is not None:
-                set_level(initial_level)
+            controller.close()
 
 
-    initial_level = controller.get()
     follower = BeatFollower(
         sample_rate=float(reader.sample_rate),
         attack_ms=float(args.attack_ms),
@@ -306,7 +301,7 @@ def main() -> int:
                     in_hz = sample_count / max(1e-6, span)
                     send_hz = sends / max(1e-6, span)
                     print(
-                        f"[screen] backend={controller.backend} in_hz~{in_hz:.0f} send_hz~{send_hz:.1f} lvl={last_level:.3f}",
+                        f"[screen] backend={controller.info['backend']} in_hz~{in_hz:.0f} send_hz~{send_hz:.1f} lvl={last_level:.3f}",
                         file=sys.stderr,
                         flush=True,
                     )
@@ -314,8 +309,7 @@ def main() -> int:
                     sends = 0
                     last_debug = now
     finally:
-        if not args.no_restore and initial_level is not None:
-            set_level(initial_level)
+        controller.close()
 
     return 0
 

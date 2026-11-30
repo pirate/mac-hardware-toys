@@ -135,7 +135,7 @@ gyroscope | tee >(speaker) | visualizer
 
 ## Tools
 
-For sensors with multiple dimensions, choose what drives each tone with `--pitch` and `--volume`. For example, `trackpad-xy --pitch=y --volume=x | speaker` swaps the touch axes. Each command lists its choices in `--help`.
+For sensors with multiple dimensions, choose what drives each tone with `--pitch` and `--volume`. For example, `trackpad-xy --pitch=y --volume=x | speaker` swaps the touch axes. Run a sensor in several pipelines to map the same movement more than one way. Each command lists its choices in `--help`.
 
 ### `accelerometer`
 
@@ -315,10 +315,10 @@ metronome 120 | capslock-light
 
 ### `mix`
 
-Average two or more mono streams, resampling them to the highest input rate. Use `-` to include stdin.
+Add mono streams together. Give each source its own file or pipe, or use `-` for stdin.
 
 ```bash
-mix <(trackpad-xy) <(metronome 120) | speaker
+mix <(trackpad-xy --pitch=y) <(trackpad-xy --pitch=x) | speaker
 ```
 
 ### `volume-shift <gain>`
@@ -355,7 +355,7 @@ keyboard-brightness --pulse 15 --on-time=0.2 --off-time=0.2
 
 ### `magsafe-led`
 
-Flash the MagSafe connector LED green or amber when a signal crosses the threshold.
+Flash the MagSafe connector LED green or amber when a signal crosses the threshold. Amber takes priority when both colors are active.
 
 ```bash
 metronome 120 | magsafe-led --color amber
@@ -371,7 +371,7 @@ microphone | screen-brightness
 
 ### `screen-color`
 
-Show pitch as hue and signal level as brightness in a window.
+Show pitch as hue and signal level as brightness. Concurrent pipelines blend their colors in one window.
 
 ```bash
 microphone | screen-color
@@ -379,10 +379,11 @@ microphone | screen-color
 
 ### `speaker`
 
-Play a mono stream through the default audio output.
+Play mono audio through the default output. Independent `speaker` pipelines play together.
 
 ```bash
-sine 440 --seconds 1 | speaker
+sine 220 --seconds 2 | speaker &
+sine 330 --seconds 2 | speaker
 ```
 
 ### `trackpad-vibration`
@@ -395,7 +396,7 @@ trackpad-xy --low-hz 110 --high-hz 880 | trackpad-vibration
 
 ### `visualizer`
 
-Watch the waveform, frequency spectrum, and level of a mono stream in the terminal.
+Watch waveform, spectrum, and level in the terminal. Signals sent to the same terminal share a display.
 
 ```bash
 microphone | visualizer

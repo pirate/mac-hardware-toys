@@ -184,20 +184,41 @@ class TrackpadController:
 
     def play(self, *, frequency: float, duration: float, level: float) -> None:
         """Play a bounded sine burst; it expires even if the input pipe stalls."""
+        self.play_tones([(frequency, level, duration)])
+
+    def play_tones(self, tones: list[tuple[float, float, float]]) -> None:
+        """Submit overlapping sine tones in one actuation, each with its own end time."""
         if not self._motor:
             raise RuntimeError("trackpad actuator is closed")
-        if not all(math.isfinite(v) for v in (frequency, duration, level)):
-            raise ValueError("vibration parameters must be finite")
-        if not 100 <= frequency <= 4000 or not 0 < duration <= 0.1:
-            raise ValueError("frequency must be 100..4000 Hz and duration must be 0..0.1 seconds")
-        level = max(0.0, min(1.0, level))
-        if level == 0:
+        offered = []
+        for frequency, level, duration in tones:
+            if not all(math.isfinite(v) for v in (frequency, duration, level)):
+                raise ValueError("vibration parameters must be finite")
+            if not 100 <= frequency <= 4000 or not 0 < duration <= 0.1:
+                raise ValueError("frequency must be 100..4000 Hz and duration must be 0..0.1 seconds")
+            if level > 0:
+                offered.append((frequency, min(1.0, level), duration))
+        if not offered:
             return
-        ms = duration * 1000.0
+        total = sum(level for _, level, _ in offered)
+        # The motor has one gain control. Relative amplitudes in the waveform
+        # preserve quieter clients while the combined peak stays within range.
+        partials = [{"Type": "Sine", "Amplitude": level / total, "DurationMS": duration * 1000,
+                     "DelayMS": 0.0, "FrequencykHz": frequency / 1000}
+                    for frequency, level, duration in offered]
+        self._actuate(partials, min(1.0, total))
+
+    def silence(self) -> None:
+        # A disconnect can occur halfway through an already scheduled burst.
+        # Replace it with a short silent waveform without closing the shared motor.
+        self._actuate([{"Type": "Sine", "Amplitude": 1.0, "DurationMS": 1.0,
+                        "DelayMS": 0.0, "FrequencykHz": 0.2}], 0.0)
+
+    def _actuate(self, tones, level):
         shape = {
-            "BaseWaveform": {"Type": "Gaussian", "Amplitude": 0.0, "DurationMS": ms},
-            "Tones": [{"Type": "Sine", "Amplitude": 1.0, "DurationMS": ms,
-                       "DelayMS": 0.0, "FrequencykHz": frequency / 1000.0}],
+            "BaseWaveform": {"Type": "Gaussian", "Amplitude": 0.0,
+                             "DurationMS": max(tone["DurationMS"] for tone in tones)},
+            "Tones": tones,
         }
         payload = plistlib.dumps(shape)
         data = self._cf.CFDataCreate(None, payload, len(payload))

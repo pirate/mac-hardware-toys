@@ -63,14 +63,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return args
 
 
-def play_for(controller, args, frequency: float, level: float, duration: float, deadline: float) -> float:
+def play_for(output, args, frequency: float, level: float, duration: float, deadline: float) -> float:
     """Pace finite bursts in real time, including for unpaced file input."""
     step = 1.0 / args.send_hz
     # After a stalled source, resume now instead of queuing overdue vibrations.
     deadline = max(deadline, time.monotonic())
     while duration > 1e-9:
         seconds = min(step, duration)
-        controller.play(frequency=frequency, duration=seconds, level=level)
+        output.write([frequency, level, seconds])
         deadline += seconds
         time.sleep(max(0.0, deadline - time.monotonic()))
         duration -= seconds
@@ -82,7 +82,7 @@ def main() -> int:
     import numpy as np
     from lib.pitch import DominantPitch
     from lib.signal_stream import FloatSignalReader, StreamFormatError, is_tty_stdin
-    from lib.trackpad import TrackpadController
+    from lib.output_bus import Output
 
     def stop(_sig, _frame):
         # Raising also interrupts a blocked stdin read, so the actuator is closed.
@@ -102,11 +102,11 @@ def main() -> int:
                 return 0
             if not math.isfinite(reader.sample_rate) or reader.sample_rate <= 0:
                 raise ValueError("input sample rate must be finite and > 0")
-        with TrackpadController() as controller:
+        with Output("trackpad-vibration") as output:
             deadline = time.monotonic()
             if args.pulse is not None:
                 for i in range(args.pulse):
-                    deadline = play_for(controller, args, args.frequency, args.level, args.on_time, deadline)
+                    deadline = play_for(output, args, args.frequency, args.level, args.on_time, deadline)
                     if i < args.pulse - 1:
                         time.sleep(args.off_time)
                         deadline = time.monotonic()
@@ -125,7 +125,7 @@ def main() -> int:
                         # Map equally spaced octaves to equally spaced strength levels.
                         level = args.level * math.log(frequency / 100, 40) if loudness else 0.0
                         frequency = 100 * 40 ** loudness
-                    deadline = play_for(controller, args, frequency, level, duration, deadline)
+                    deadline = play_for(output, args, frequency, level, duration, deadline)
         return 0
     except StreamFormatError as exc:
         print(f"{sys.argv[0].split('/')[-1]}: {exc}", file=sys.stderr)

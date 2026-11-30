@@ -22,9 +22,8 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
-    from lib.capslock import CapsLockLightController
     from lib.led_output import run_led_output
-    return run_led_output("capslock-light", args, CapsLockLightController.open, on=True, off=False)
+    return run_led_output("capslock-light", args, on=True, off=False)
 
 
 if __name__ == "__main__":

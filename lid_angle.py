@@ -51,11 +51,10 @@ def main() -> int:
     args = parse_args()
 
     from lib.sensor_tone import (
-        SPUReportStream,
+        open_spu_sensor,
         SensorFrame,
         clamp,
         normalize,
-        require_root,
         run_sensor_source,
         tone_config_from_args,
     )
@@ -89,8 +88,10 @@ def main() -> int:
             },
         )
 
-    require_root(__file__)
-    stream = SPUReportStream(usage_page=0x0020, usage=0x008A)
+    try:
+        stream = open_spu_sensor(__file__, 0x0020, 0x008A)
+    except (RuntimeError, OSError) as exc:
+        raise SystemExit(f"lid-angle: {exc}") from exc
     return run_sensor_source(
         sensor_name="lid-angle",
         stream=stream,

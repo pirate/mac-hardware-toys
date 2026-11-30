@@ -18,7 +18,7 @@ import numpy as np
 
 from lib.pitch import DominantPitch
 from lib.signal_stream import (
-    FloatSignalReader, add_output_mapping, add_raw_input_args, read_header,
+    FloatSignalReader, StreamFormatError, add_output_mapping, add_raw_input_args, read_header,
     stream_command, swapped_output_mapping,
 )
 
@@ -37,58 +37,93 @@ def signal_colors(reader, gain, fps, swap=False):
         yield tuple(round(component * 255) for component in rgb), len(frame) / reader.sample_rate
 
 
+class ScreenOutput:
+    info = {}
+    title = "screen-color"
+
+    def __init__(self):
+        import cv2
+
+        self.cv = cv2
+        # The macOS HighGUI backend sizes the content from its first image
+        # even after resizeWindow. Start with the intended visible dimensions.
+        self.image = np.zeros((320, 480, 3), dtype=np.uint8)
+        self.color = None
+        self.opened = False
+
+    def render(self, values):
+        if not all(isinstance(color, list) and len(color) == 3 and
+                   all(isinstance(n, int) and 0 <= n <= 255 for n in color) for color in values):
+            raise ValueError("expected three RGB channels in 0..255")
+        # Mix light additively in RGB. Hue is circular, so averaging hue values
+        # would turn two almost-red pitches into an unrelated color.
+        rgb = [min(255, sum(channels)) for channels in zip(*values)]
+        if not self.opened:
+            self.cv.namedWindow(self.title, self.cv.WINDOW_NORMAL)
+            self.cv.resizeWindow(self.title, 480, 320)
+            self.opened = True
+        if rgb != self.color:
+            self.color = rgb
+            self.image[:] = rgb[::-1]
+            self.cv.imshow(self.title, self.image)
+
+    def tick(self):
+        if self.opened:
+            key = self.cv.waitKey(1) & 0xff
+            if key in (27, ord("q")) or self.cv.getWindowProperty(self.title, self.cv.WND_PROP_VISIBLE) < 1:
+                raise EOFError("window closed")
+
+    def restore(self):
+        self.close()
+
+    def close(self):
+        if self.opened:
+            self.cv.destroyAllWindows()
+            self.cv.waitKey(1)
+            self.opened = False
+            self.color = None
+
+
+def open_screen_output(options):
+    return ScreenOutput()
+
+
 def show(reader, gain, fps, swap):
-    import cv2
+    from lib.output_bus import Output
 
     frames = queue.Queue(maxsize=2)
 
     def read_colors():
         try:
-            for color in signal_colors(reader, gain, fps, swap):
-                frames.put(color)
+            for frame in signal_colors(reader, gain, fps, swap):
+                frames.put(frame)
         except Exception as exc:
-            # Relay reader failures so the GUI cannot wait forever for its next frame.
             frames.put(exc)
         else:
             frames.put(None)
 
-    # Cocoa handles events on the main thread. Blocking pipe reads must leave
-    # the window responsive even if the producer pauses between sensor samples.
-    threading.Thread(target=read_colors, daemon=True).start()
-    title = "screen-color"
-    opened = False
-    deadline = time.monotonic()
-    image = np.zeros((32, 48, 3), dtype=np.uint8)
-    try:
-        while True:
-            if not opened or time.monotonic() >= deadline:
-                try:
-                    frame = frames.get(timeout=0.01)
-                except queue.Empty:
-                    frame = False
-                if frame is None:
-                    return 0
-                if isinstance(frame, Exception):
-                    raise frame
-                if frame:
-                    rgb, duration = frame
-                    if not opened:
-                        cv2.namedWindow(title, cv2.WINDOW_NORMAL)
-                        cv2.resizeWindow(title, 480, 320)
-                        opened = True
-                        deadline = time.monotonic()
-                    image[:] = rgb[::-1]
-                    cv2.imshow(title, image)
-                    # A file or fast generator gets the same timing as a live sensor.
-                    deadline = max(time.monotonic(), deadline + duration)
-            if opened:
-                if (cv2.waitKey(5) & 0xff) in (27, ord("q")):
-                    return 0
-                if cv2.getWindowProperty(title, cv2.WND_PROP_VISIBLE) < 1:
-                    return 0
-    finally:
-        if opened:
-            cv2.destroyAllWindows()
+    # A producer may leave stdin open indefinitely. Keep checking the shared
+    # window's connection while the background reader waits for more samples.
+    with Output("screen-color") as output:
+        threading.Thread(target=read_colors, daemon=True).start()
+        deadline = time.monotonic()
+        while not output.disconnected():
+            delay = deadline - time.monotonic()
+            if delay > 0:
+                time.sleep(min(0.05, delay))
+                continue
+            try:
+                frame = frames.get(timeout=0.05)
+            except queue.Empty:
+                continue
+            if frame is None:
+                return 0
+            if isinstance(frame, Exception):
+                raise frame
+            rgb, duration = frame
+            output.write(rgb)
+            deadline = max(time.monotonic(), deadline + duration)
+    return 0
 
 
 @stream_command
@@ -114,6 +149,12 @@ def main():
         return show(reader, args.gain, args.fps, swap)
     except EOFError:
         return 0
+    except (BrokenPipeError, ConnectionResetError):
+        return 0
+    except StreamFormatError:
+        raise
+    except RuntimeError as exc:
+        parser.exit(1, f"screen-color: {exc}\n")
     except ImportError:
         parser.exit(1, "screen-color: OpenCV with macOS window support is required\n")
 

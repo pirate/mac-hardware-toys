@@ -140,7 +140,8 @@ def main() -> int:
         _debug(f"sys.stdout.fileno unavailable: {exc}")
     args = parse_args()
     _debug("parsed args")
-    from lib.sensor_tone import require_root
+    from lib.sensor_tone import open_spu_sensor
+    from lib.spu_sensor import PAGE_VENDOR, USAGE_ACCEL
 
     if args.axis and args.tone_mode:
         raise SystemExit("--axis selects a waveform; use --pitch and --volume to select tone axes")
@@ -149,8 +150,8 @@ def main() -> int:
     if not args.tone_mode and not 0 < args.rate <= NATIVE_RATE_HZ:
         raise SystemExit("waveform --rate must satisfy: 0 < rate <= 800")
     if args.tone_mode:
-        from lib.sensor_tone import SPUReportStream, run_sensor_source, tone_config_from_args
-        from lib.spu_sensor import ACCEL_SCALE, IMU_DATA_OFF, IMU_REPORT_LEN, PAGE_VENDOR, USAGE_ACCEL
+        from lib.sensor_tone import run_sensor_source, tone_config_from_args
+        from lib.spu_sensor import ACCEL_SCALE, IMU_DATA_OFF, IMU_REPORT_LEN
         from lib.vector_sensor import vector_frame
 
         tone = tone_config_from_args(args)
@@ -160,17 +161,19 @@ def main() -> int:
                 xyz = [raw / ACCEL_SCALE for raw in struct.unpack_from("<iii", report, IMU_DATA_OFF)]
                 return vector_frame(args.pitch or "mag", args.volume or "mag", xyz, "g", 2.0)
 
-        require_root(__file__)
         try:
-            stream = SPUReportStream(usage_page=PAGE_VENDOR, usage=USAGE_ACCEL)
+            stream = open_spu_sensor(__file__, PAGE_VENDOR, USAGE_ACCEL)
             return run_sensor_source(sensor_name="accelerometer", stream=stream, parse_report=parse_report,
                                      tone=tone, json_mode=args.json, raw=args.raw_output)
         except (OSError, RuntimeError) as exc:
             print(f"accelerometer: {exc}", file=sys.stderr)
             return 1
 
-    require_root(__file__)
-    _debug("root ok")
+    if os.geteuid() != 0:
+        try:
+            open_spu_sensor(__file__, PAGE_VENDOR, USAGE_ACCEL).close()
+        except (RuntimeError, OSError) as exc:
+            raise SystemExit(f"accelerometer: {exc}") from exc
 
     # Emit stream metadata before lower-level sensor setup so downstream
     # pipeline tools can validate format immediately.

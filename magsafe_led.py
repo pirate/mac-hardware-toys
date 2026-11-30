@@ -48,7 +48,7 @@ def main():
     args = parse_led_args(parser)
     if args.set is not None:
         args.set = COLORS[args.set]
-    return run_led_output("magsafe-led", args, MagSafeLED.open, on=COLORS[args.color], off=COLORS["off"])
+    return run_led_output("magsafe-led", args, on=COLORS[args.color], off=COLORS["off"])
 
 
 if __name__ == "__main__":

@@ -1,5 +1,7 @@
 """Check tuning, resampling and EOF behavior through the installed CLI modules."""
 
+import os
+import select
 import subprocess
 import sys
 import tempfile
@@ -31,14 +33,65 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(header, b"MSIG1 7.5")
         expected = high.copy()
         expected[:9] += np.interp(np.arange(9) / 3, np.arange(3), low)
-        np.testing.assert_allclose(np.frombuffer(payload, "<f4"), expected / 2, atol=1e-6)
+        np.testing.assert_allclose(np.frombuffer(payload, "<f4"), expected, atol=1e-6)
+
+    def test_mix_preserves_unity_gain_through_shorter_source_eof(self):
+        sustained = np.ones(8, dtype="<f4")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "pulse.msig")
+            path.write_bytes(format_header(1000) + sustained[:3].tobytes())
+            out = run("mix", "-", str(path), data=format_header(1000) + sustained.tobytes())
+        header, data = out.split(b"\n", 1)
+        self.assertEqual(header, b"MSIG1 1000")
+        np.testing.assert_array_equal(np.frombuffer(data, "<f4"), [2, 2, 2, 1, 1, 1, 1, 1])
+
+    def test_mix_accepts_a_late_header_and_a_paused_pipe(self):
+        with tempfile.TemporaryDirectory() as folder:
+            fifo = Path(folder, "late")
+            os.mkfifo(fifo)
+            proc = subprocess.Popen([sys.executable, "-m", "mix", str(fifo), "-"],
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+
+            def receive(count):
+                data = bytearray()
+                while len(data) < count:
+                    self.assertTrue(select.select([proc.stdout], [], [], 3)[0], "mix stalled")
+                    chunk = proc.stdout.read(count - len(data))
+                    self.assertTrue(chunk, "unexpected EOF")
+                    data.extend(chunk)
+                return bytes(data)
+
+            def samples(value, n):
+                return np.full(n, value, dtype="<f4").tobytes()
+
+            try:
+                # The named pipe is first, and still has no writer or header.
+                proc.stdin.write(format_header(100) + samples(1, 4))
+                self.assertEqual(receive(len(format_header(100))), format_header(100))
+                self.assertEqual(receive(16), samples(1, 4))
+                with fifo.open("wb", buffering=0) as second:
+                    second.write(format_header(200) + samples(0.5, 8))
+                    # stdin stays open but idle. The newly arriving 200 Hz
+                    # source is independently resampled to the announced rate.
+                    self.assertEqual(receive(12), samples(0.5, 3))
+                self.assertEqual(receive(4), samples(0.5, 1))
+                proc.stdin.write(samples(1, 2))
+                self.assertEqual(receive(8), samples(1, 2))
+                proc.stdin.close()
+                self.assertEqual(proc.wait(timeout=3), 0)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
+                proc.stdin.close()
+                proc.stdout.close()
 
     def test_mix_one_sample_and_empty_raw_inputs(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder, "one.raw")
             path.write_bytes(np.array([0.5], dtype="<f4").tobytes())
             result = run("mix", "--raw-input", "--rate", "19.2", "--raw-output", str(path), "-", data=b"")
-            self.assertEqual(np.frombuffer(result, "<f4").tolist(), [0.25])
+            self.assertEqual(np.frombuffer(result, "<f4").tolist(), [0.5])
 
     def test_both_chord_notes_snap_to_selected_scale(self):
         rate = 8000

@@ -4,12 +4,9 @@
 
 import argparse
 import math
-import os
 import signal
-import subprocess
 import sys
 import time
-import tempfile
 from pathlib import Path
 
 COMMAND_DIR = Path(__file__).resolve().parent
@@ -28,63 +25,6 @@ from lib.bootstrap import finite_float, maybe_reexec_venv
 maybe_reexec_venv(__file__)
 
 from lib.signal_stream import stream_command, add_raw_input_args
-
-
-HOLDER_PIDFILE = Path(tempfile.gettempdir()) / f"mac-hardware-toys-keyboard-brightness-{os.getuid()}.pid"
-
-
-def _read_holder_pid() -> int | None:
-    try:
-        txt = HOLDER_PIDFILE.read_text(encoding="utf-8").strip()
-        if not txt:
-            return None
-        return int(txt)
-    except Exception:
-        return None
-
-
-def _holder_running(pid: int) -> bool:
-    if pid <= 1:
-        return False
-    try:
-        # PIDs can be reused after a crash or reboot. Only stop a holder
-        # whose command line and user still match this CLI.
-        result = subprocess.run(
-            ["/bin/ps", "-p", str(pid), "-o", "uid=", "-o", "command="],
-            capture_output=True, text=True, check=False,
-        )
-        fields = result.stdout.strip().split(None, 1)
-        return (len(fields) == 2 and fields[0] == str(os.geteuid())
-                and f"{Path(__file__).resolve()} --_hold-level " in fields[1])
-    except OSError:
-        return False
-
-
-def _stop_holder() -> None:
-    pid = _read_holder_pid()
-    if pid is None or not _holder_running(pid):
-        try:
-            HOLDER_PIDFILE.unlink()
-        except Exception:
-            pass
-        return
-    try:
-        os.kill(pid, signal.SIGTERM)
-    except OSError:
-        pass
-    for _ in range(20):
-        if not _holder_running(pid):
-            break
-        time.sleep(0.05)
-    if _holder_running(pid):
-        try:
-            os.kill(pid, signal.SIGKILL)
-        except OSError:
-            pass
-    try:
-        HOLDER_PIDFILE.unlink()
-    except Exception:
-        pass
 
 
 class BeatFollower:
@@ -272,12 +212,6 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Set keyboard brightness percent (0..100). With --pulse this is pulse max.",
     )
-    parser.add_argument(
-        "--_hold-level",
-        type=finite_float,
-        default=None,
-        help=argparse.SUPPRESS,
-    )
     add_raw_input_args(parser)
     return parser.parse_args()
 
@@ -296,131 +230,25 @@ def main() -> int:
     if args.set_percent is not None and (args.set_percent < 0 or args.set_percent > 100):
         raise SystemExit("--set must be between 0 and 100")
 
-    from lib.hardware import launch_kbpulse_stdin, send_kbpulse_level, stop_kbpulse
+    from lib.output_bus import Output
     from lib.signal_stream import FloatSignalReader, is_tty_stdin
 
-    if args._hold_level is not None:
-        level = max(0.0, min(1.0, float(args._hold_level)))
-        proc, err = launch_kbpulse_stdin(
-            fade_ms=max(0, int(args.fade_ms)),
-            run_as_user=not args.as_root,
-            start_dir=str(PROJECT_ROOT),
-        )
-        if proc is None:
-            raise SystemExit(f"failed to start KBPulse: {err}")
-        running = True
-
-        def _stop(_sig: int, _frame: object) -> None:
-            nonlocal running
-            running = False
-
-        signal.signal(signal.SIGINT, _stop)
-        signal.signal(signal.SIGTERM, _stop)
-        try:
-            while running:
-                if proc.poll() is not None:
-                    raise SystemExit("KBPulse holder exited unexpectedly")
-                if not send_kbpulse_level(proc, level):
-                    raise SystemExit("failed writing to KBPulse stdin")
-                time.sleep(0.7)
-            return 0
-        finally:
-            stop_kbpulse(proc, fade_ms=max(0, int(args.fade_ms)), reset=False)
-
-    control_mode = (args.pulse is not None) or (args.set_percent is not None)
-    if control_mode:
-        running = True
-
-        def _stop(_sig: int, _frame: object) -> None:
-            nonlocal running
-            running = False
-
-        signal.signal(signal.SIGINT, _stop)
-        signal.signal(signal.SIGTERM, _stop)
-
-        target_pct = args.set_percent if args.set_percent is not None else 100.0
-        target_level = max(0.0, min(1.0, float(target_pct) / 100.0))
-
-        if args.pulse is None:
-            # Persistent set mode: run a detached holder process so brightness
-            # remains at target after this command exits.
-            _stop_holder()
-            if target_level <= 0.0:
-                proc, err = launch_kbpulse_stdin(
-                    fade_ms=max(0, int(args.fade_ms)),
-                    run_as_user=not args.as_root,
-                    start_dir=str(PROJECT_ROOT),
-                )
-                if proc is not None:
-                    try:
-                        send_kbpulse_level(proc, 0.0)
-                        time.sleep(max(0.08, float(args.fade_ms) / 1000.0 + 0.05))
-                    finally:
-                        stop_kbpulse(proc, fade_ms=max(0, int(args.fade_ms)), reset=False)
-                return 0
-
-            cmd = [
-                sys.executable,
-                str(Path(__file__).resolve()),
-                "--_hold-level",
-                f"{target_level:.4f}",
-                "--fade-ms",
-                str(max(0, int(args.fade_ms))),
-            ]
-            if args.as_root:
-                cmd.append("--as-root")
-            try:
-                child = subprocess.Popen(
-                    cmd,
-                    stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    start_new_session=True,
-                    close_fds=True,
-                )
-                with tempfile.NamedTemporaryFile(mode="w", dir=HOLDER_PIDFILE.parent, delete=False) as f:
-                    f.write(str(child.pid))
-                try:
-                    os.replace(f.name, HOLDER_PIDFILE)
-                finally:
-                    Path(f.name).unlink(missing_ok=True)
-            except Exception as exc:
-                raise SystemExit(f"failed to start keyboard brightness holder: {exc}") from exc
-            return 0
-
-        # Pulse mode is transient; stop any persistent holder first.
-        _stop_holder()
-        proc, err = launch_kbpulse_stdin(
-            fade_ms=max(0, int(args.fade_ms)),
-            run_as_user=not args.as_root,
-            start_dir=str(PROJECT_ROOT),
-        )
-        if proc is None:
-            raise SystemExit(f"failed to start KBPulse: {err}")
-
-        def _sleep_while_running(seconds: float) -> None:
-            end_t = time.monotonic() + max(0.0, float(seconds))
-            while running:
-                now = time.monotonic()
-                if now >= end_t:
-                    break
-                time.sleep(min(0.05, end_t - now))
-
-        try:
-            count = int(args.pulse)
-            for i in range(count):
-                if not running:
-                    break
-                if not send_kbpulse_level(proc, target_level):
-                    raise SystemExit("failed writing to KBPulse stdin")
-                _sleep_while_running(float(args.on_time))
-                if not send_kbpulse_level(proc, 0.0):
-                    raise SystemExit("failed writing to KBPulse stdin")
-                if i < (count - 1):
-                    _sleep_while_running(float(args.off_time))
-            return 0
-        finally:
-            stop_kbpulse(proc, fade_ms=max(0, int(args.fade_ms)), reset=False)
+    if args.pulse == 0:
+        return 0
+    options = {"fade_ms": args.fade_ms, "as_root": args.as_root}
+    if args.pulse is not None or args.set_percent is not None:
+        target = 1.0 if args.set_percent is None else args.set_percent / 100
+        with Output("keyboard-brightness", **options) as output:
+            if args.pulse is None:
+                output.set(target)
+            else:
+                for i in range(args.pulse):
+                    output.write(target)
+                    time.sleep(args.on_time)
+                    output.write(0)
+                    if i < args.pulse - 1:
+                        time.sleep(args.off_time)
+        return 0
 
     if is_tty_stdin():
         raise SystemExit("keyboard-brightness expects an MSIG1 stream on stdin")
@@ -429,7 +257,6 @@ def main() -> int:
         reader = FloatSignalReader.from_stdin(raw=args.raw_input, sample_rate=args.rate)
     except EOFError:
         return 0
-    _stop_holder()
 
     follower = BeatFollower(
         sample_rate=float(reader.sample_rate),
@@ -439,13 +266,7 @@ def main() -> int:
         decay_per_s=float(args.decay_per_s),
         gain=float(args.gain),
     )
-    proc, err = launch_kbpulse_stdin(
-        fade_ms=max(0, int(args.fade_ms)),
-        run_as_user=not args.as_root,
-        start_dir=str(PROJECT_ROOT),
-    )
-    if proc is None:
-        raise SystemExit(f"failed to start KBPulse: {err}")
+    output = Output("keyboard-brightness", **options)
 
     running = True
     send_dt = 1.0 / float(args.send_hz)
@@ -471,8 +292,6 @@ def main() -> int:
             for chunk in reader.iter_chunks(chunk_bytes=chunk_bytes):
                 if not running:
                     break
-                if proc.poll() is not None:
-                    raise RuntimeError("KBPulse exited unexpectedly")
                 for sample in chunk:
                     sample_count += 1
                     level = follower.update(float(sample), dt)
@@ -484,8 +303,7 @@ def main() -> int:
                             or level <= 0.04
                             or last_sent_level <= 0.04
                         ):
-                            if not send_kbpulse_level(proc, level):
-                                raise RuntimeError("failed writing to KBPulse stdin")
+                            output.write(level)
                             sends += 1
                             last_sent_level = level
                         next_send = clock + send_dt
@@ -496,7 +314,7 @@ def main() -> int:
                         est_hz = sample_count / max(1e-6, span)
                         send_hz = sends / max(1e-6, span)
                         print(
-                            f"[kb] in_hz~{est_hz:.0f} send_hz~{send_hz:.1f} lvl={last_level:.3f} proc_alive={proc.poll() is None}",
+                            f"[kb] in_hz~{est_hz:.0f} send_hz~{send_hz:.1f} lvl={last_level:.3f}",
                             file=sys.stderr,
                             flush=True,
                         )
@@ -507,7 +325,7 @@ def main() -> int:
             print(f"keyboard-brightness: {exc}", file=sys.stderr)
             return 1
     finally:
-        stop_kbpulse(proc, fade_ms=max(0, int(args.fade_ms)))
+        output.close()
 
     return 0
 

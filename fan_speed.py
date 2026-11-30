@@ -269,7 +269,7 @@ def main() -> int:
     if args.beat_hold_ms < 0:
         raise SystemExit("--beat-hold-ms must be >= 0")
 
-    from lib.hardware import FanSpeedController
+    from lib.output_bus import Output
     from lib.signal_stream import FloatSignalReader, is_tty_stdin
 
     if is_tty_stdin():
@@ -279,22 +279,17 @@ def main() -> int:
     # the header before re-exec would discard Python's buffered input.
     if args.raw_input and (args.rate is None or args.rate <= 0):
         raise SystemExit("--raw-input requires --rate with a positive sample rate")
-    controller = FanSpeedController()
-    if not controller.available:
-        diag = controller.diagnostic
-        if os.geteuid() != 0 and (
-            diag.startswith("IOServiceOpen kr=") or diag.startswith("AppleSMC kr=")
-        ):
+    try:
+        controller = Output("fan-speed", restore=not args.no_restore)
+    except RuntimeError as exc:
+        if os.geteuid() != 0 and str(exc).startswith(("IOServiceOpen kr=", "AppleSMC kr=")):
             require_root(__file__, **APPLESMC_SUDO_ARGS)
-        raise SystemExit(
-            f"fan-speed control unavailable ({diag}; run as root on Apple Silicon)"
-        )
-    if controller.backend == "applesmc-iokit" and os.geteuid() != 0:
+        raise SystemExit(f"fan-speed: {exc}") from exc
+    if controller.info["backend"] == "applesmc-iokit" and os.geteuid() != 0:
+        controller.close()
         require_root(__file__, **APPLESMC_SUDO_ARGS)
 
-    limits = controller.limits()
-    if limits is None:
-        raise SystemExit("fan-speed could not read fan RPM limits")
+    limits = controller.info["limits"]
     (left_lo, left_hi), (right_lo, right_hi) = limits
 
     hardware_floor = max(left_lo, right_lo)
@@ -322,11 +317,11 @@ def main() -> int:
     if map_mode == "auto":
         map_mode = "direct" if args.couple else "beat"
 
-    attempted_write = False
 
     try:
         reader = FloatSignalReader.from_stdin(raw=args.raw_input, sample_rate=args.rate)
     except EOFError:
+        controller.close()
         return 0
 
     follower = BeatFollower(
@@ -430,11 +425,7 @@ def main() -> int:
 
             now = time.monotonic()
             if now >= next_send_wall:
-                attempted_write = True
-                if not controller.set(last_target_l, last_target_r):
-                    raise RuntimeError(
-                        f"failed writing fan speed via backend ({controller.diagnostic})"
-                    )
+                controller.write([last_target_l, last_target_r])
                 sends += 1
                 next_send_wall = now + send_dt
 
@@ -447,7 +438,7 @@ def main() -> int:
                     side = "L" if active_side == 0 else "R"
                     print(
                         (
-                            f"[fan] backend={controller.backend} in_hz~{in_hz:.0f} "
+                            f"[fan] backend={controller.info['backend']} in_hz~{in_hz:.0f} "
                             f"send_hz~{send_hz:.1f} mode={map_mode} env={last_env:.3f} "
                             f"raw={last_raw_env:.3f} noise={last_noise:.3f} peak={last_peak:.3f} "
                             f"L={last_target_l:.0f} R={last_target_r:.0f} side={side}"
@@ -465,9 +456,7 @@ def main() -> int:
         print(f"fan-speed: {exc}", file=sys.stderr)
         return 1
     finally:
-        # A failed write can already have switched one fan to manual mode.
-        if attempted_write and not args.no_restore and not controller.restore_auto():
-            raise SystemExit(f"fan-speed: failed to restore automatic control ({controller.diagnostic})")
+        controller.close()
 
     return 0
 

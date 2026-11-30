@@ -15,16 +15,15 @@ static BOOL denied(void) {
 
 int main(int argc, char **argv) {
     @autoreleasepool {
-        if (argc != 3 || (strcmp(argv[1], "acceleration") && strcmp(argv[1], "rotation"))) return 2;
+        if (argc != 2) return 2;
         // Launch Services gives this app its own privacy identity. Send results
         // back over the private socket belonging to this CLI invocation.
         struct sockaddr_un address = {.sun_family = AF_UNIX};
-        if (strlcpy(address.sun_path, argv[2], sizeof(address.sun_path)) >= sizeof(address.sun_path)) return 2;
+        if (strlcpy(address.sun_path, argv[1], sizeof(address.sun_path)) >= sizeof(address.sun_path)) return 2;
         int fd = socket(AF_UNIX, SOCK_STREAM, 0);
         if (fd < 0 || connect(fd, (struct sockaddr *)&address, sizeof(address))) return 2;
         if (dup2(fd, STDOUT_FILENO) < 0) return 2;
         close(fd);
-        BOOL acceleration = !strcmp(argv[1], "acceleration");
         if (denied()) {
             fputs("error Motion access is disabled in System Settings > Privacy & Security > Motion & Fitness.\n", stdout);
             return 1;
@@ -45,16 +44,10 @@ int main(int argc, char **argv) {
                 failed = YES;
                 return;
             }
-            double x, y, z;
-            if (acceleration) {
-                CMAcceleration a = motion.userAcceleration;
-                x = a.x; y = a.y; z = a.z;
-            } else {
-                CMRotationRate r = motion.rotationRate;
-                x = r.x; y = r.y; z = r.z;
-            }
+            CMAcceleration a = motion.userAcceleration;
+            CMRotationRate r = motion.rotationRate;
             lastSample = NSProcessInfo.processInfo.systemUptime;
-            printf("%.12g %.12g %.12g\n", x, y, z);
+            printf("%.12g %.12g %.12g %.12g %.12g %.12g\n", a.x, a.y, a.z, r.x, r.y, r.z);
             fflush(stdout);
         }];
         while (!failed) {

@@ -9,9 +9,10 @@ from .sensor_tone import run_sensor_source, tone_config_from_args
 
 
 class _PolledStream:
-    def __init__(self, read, first, interval):
+    def __init__(self, read, first, interval, cancel_read):
         self._reports = queue.Queue(maxsize=128)
         self._pending = None
+        self._cancel_read = cancel_read
         self._reports.put((time.time(), first))
         self._stop = threading.Event()
         self._error = None
@@ -58,17 +59,19 @@ class _PolledStream:
 
     def close(self):
         self._stop.set()
+        if self._cancel_read is not None:
+            self._cancel_read()
         self._thread.join()
 
 
-def run_polled_sensor(sensor_name, args, read, *, interval=0.25):
+def run_polled_sensor(sensor_name, args, read, *, interval=0.25, cancel_read=None):
     tone = tone_config_from_args(args)
     try:
         # Validate the first reading before writing any binary output.
         first = read()
         return run_sensor_source(
             sensor_name=sensor_name,
-            stream=_PolledStream(read, first, interval),
+            stream=_PolledStream(read, first, interval, cancel_read),
             parse_report=lambda _ts, frame: frame,
             tone=tone,
             json_mode=args.json,

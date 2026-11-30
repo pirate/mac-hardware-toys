@@ -16,6 +16,7 @@ from typing import BinaryIO, Iterator, Optional
 import numpy as np
 
 from lib.bootstrap import finite_float
+from lib.output_bus import OutputError
 
 MAGIC = b"MSIG1 "
 
@@ -32,6 +33,9 @@ def stream_command(main):
             return main(*args, **kwargs)
         except KeyboardInterrupt:
             return 0
+        except OutputError as exc:
+            print(f"{os.path.basename(sys.argv[0])}: {exc}", file=sys.stderr)
+            return 1
         except StreamFormatError as exc:
             print(f"{os.path.basename(sys.argv[0])}: {exc}", file=sys.stderr)
             return 2

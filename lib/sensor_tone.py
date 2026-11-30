@@ -6,6 +6,7 @@ import ctypes
 import ctypes.util
 import json
 import math
+import os
 import signal
 import sys
 import time
@@ -263,6 +264,10 @@ class SPUReportStream:
             ctypes.c_void_p,
         ]
 
+        self._iokit.IOHIDDeviceUnscheduleFromRunLoop.argtypes = self._iokit.IOHIDDeviceScheduleWithRunLoop.argtypes
+        self._iokit.IOHIDDeviceUnscheduleFromRunLoop.restype = None
+        self._cf.CFRelease.argtypes = [ctypes.c_void_p]
+        self._cf.CFRelease.restype = None
         self._cf.CFStringCreateWithCString.restype = ctypes.c_void_p
         self._cf.CFStringCreateWithCString.argtypes = [
             ctypes.c_void_p,
@@ -322,6 +327,7 @@ class SPUReportStream:
         iterator = ctypes.c_uint()
         self._iokit.IOServiceGetMatchingServices(0, matching, ctypes.byref(iterator))
         chosen_hid = None
+        open_error = None
         while True:
             service = self._iokit.IOIteratorNext(iterator.value)
             if not service:
@@ -330,12 +336,24 @@ class SPUReportStream:
             use = self._prop_int(service, "PrimaryUsage") or -1
             if page == self.usage_page and use == self.usage:
                 hid = self._iokit.IOHIDDeviceCreate(self._k_cf_allocator_default, service)
-                if hid and self._iokit.IOHIDDeviceOpen(hid, 0) == 0:
-                    chosen_hid = hid
-                    self._iokit.IOObjectRelease(service)
-                    break
+                if hid:
+                    status = self._iokit.IOHIDDeviceOpen(hid, 0)
+                    if status == 0:
+                        chosen_hid = hid
+                        self._iokit.IOObjectRelease(service)
+                        break
+                    open_error = status
+                    self._cf.CFRelease(hid)
             self._iokit.IOObjectRelease(service)
+        self._iokit.IOObjectRelease(iterator.value)
 
+        if chosen_hid is None and open_error is not None:
+            status = open_error & 0xffffffff
+            error = f"could not open SPU sensor (IOKit {status:#x})"
+            # Only privilege violations can be fixed by opening the sensor as root.
+            if status in (0xe00002c1, 0xe00002e2):
+                raise PermissionError(error)
+            raise RuntimeError(error)
         if chosen_hid is None:
             raise RuntimeError(
                 f"SPU sensor usage page 0x{self.usage_page:04X} usage 0x{self.usage:04X} not found"
@@ -398,11 +416,35 @@ class SPUReportStream:
 
     def close(self) -> None:
         if self._hid is not None:
-            try:
-                _ = self._iokit.IOHIDDeviceClose(self._hid, 0)
-            except Exception:
-                pass
+            # Unschedule before dropping the Python callback and its native buffer.
+            self._iokit.IOHIDDeviceUnscheduleFromRunLoop(
+                self._hid, self._cf.CFRunLoopGetCurrent(), self._k_cf_run_loop_default_mode,
+            )
+            self._iokit.IOHIDDeviceClose(self._hid, 0)
+            self._cf.CFRelease(self._hid)
             self._hid = None
+
+
+def open_spu_sensor(script, page, usage):
+    """Request elevation only when a matched sensor cannot deliver reports."""
+    try:
+        stream = SPUReportStream(usage_page=page, usage=usage)
+    except PermissionError:
+        if os.geteuid() == 0:
+            raise
+        require_root(script)
+        raise
+    if os.geteuid() != 0:
+        # Some Macs allow shared input without elevating. Others open the
+        # device but require a privileged driver wake before reports arrive.
+        for _ in range(4):
+            stream.poll(0.125)
+            if stream._reports:
+                return stream
+        stream.close()
+        require_root(script)
+        raise RuntimeError("SPU sensor produced no reports")
+    return stream
 
 
 ReportParser = Callable[[float, bytes], SensorFrame | None]

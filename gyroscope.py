@@ -3,6 +3,7 @@
 
 
 import argparse
+import os
 import json
 import math
 import multiprocessing
@@ -157,14 +158,20 @@ def orientation_levels(angles, pitch, volume):
 def main() -> int:
     args = parse_args()
 
-    from lib.sensor_tone import ToneMapper, ToneSynth, require_root, tone_config_from_args
+    from lib.sensor_tone import ToneMapper, ToneSynth, open_spu_sensor, tone_config_from_args
     from lib.signal_stream import FloatSignalWriter
     from lib.spu_sensor import SHM_SIZE, sensor_worker, shm_read_new, shm_read_new_gyro
 
     tone = tone_config_from_args(args)
     decimate = max(1, int(args.decimate))
 
-    require_root(__file__)
+    if os.geteuid() != 0:
+        from lib.spu_sensor import PAGE_VENDOR, USAGE_ACCEL, USAGE_GYRO
+        try:
+            for usage in (USAGE_ACCEL, USAGE_GYRO):
+                open_spu_sensor(__file__, PAGE_VENDOR, usage).close()
+        except (RuntimeError, OSError) as exc:
+            raise SystemExit(f"gyroscope: {exc}") from exc
     shm_accel = shared_memory.SharedMemory(create=True, size=SHM_SIZE)
     shm_gyro = shared_memory.SharedMemory(create=True, size=SHM_SIZE)
     for i in range(SHM_SIZE):

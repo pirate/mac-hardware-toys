@@ -3,10 +3,12 @@
 
 
 import argparse
+import base64
 import math
 import os
 import re
 import shutil
+import stat
 import sys
 import time
 from collections import deque
@@ -696,8 +698,10 @@ class LiveStats:
             self._detect_heartbeat()
 
 
-def render(*, state: LiveStats, first_frame: bool) -> bool:
-    term_w = max(12, shutil.get_terminal_size(fallback=(100, 30)).columns)
+def render(*, state: LiveStats, first_frame: bool, terminal=None) -> bool:
+    stream = sys.stdout if terminal is None else terminal
+    width = os.get_terminal_size(stream.fileno()).columns if terminal is not None else shutil.get_terminal_size(fallback=(100, 30)).columns
+    term_w = max(12, width or 100)
     W = term_w - 2  # inside width of the box
     GW = W - 4
 
@@ -841,9 +845,163 @@ def render(*, state: LiveStats, first_frame: bool) -> bool:
                  _line(f" rms {state.latest_rms:.5f}", W), lines[-1]]
     screen = "\n".join(lines)
     prefix = (CLEAR + HIDE_CURSOR) if first_frame else HOME
-    sys.stdout.write(prefix + screen)
-    sys.stdout.flush()
+    stream.write(prefix + screen)
+    stream.flush()
     return False
+
+
+class TerminalOutput:
+    info = {}
+
+    def __init__(self, options):
+        self.fps = options["fps"]
+        self.settings = options["settings"]
+        self.state = None
+        self.pending = {}
+        self.converters = {}
+        self.first_frame = True
+        self.last_draw = 0
+        self.last_mix = None
+        self.fraction = 0.0
+        path = options["terminal"]
+        # The detached renderer has no controlling terminal. Open exactly the
+        # same owned character device as the caller, without acquiring a tty.
+        device = os.lstat(path)
+        if not stat.S_ISCHR(device.st_mode) or device.st_uid != os.geteuid():
+            raise ValueError("visualizer requires an owned terminal device")
+        fd = os.open(path, os.O_WRONLY | os.O_NOCTTY | os.O_NOFOLLOW)
+        actual = os.fstat(fd)
+        if not os.isatty(fd) or not os.path.samestat(device, actual):
+            os.close(fd)
+            raise ValueError("visualizer terminal changed")
+        self.terminal = os.fdopen(fd, "w", encoding="utf-8")
+
+    def push(self, client, payload):
+        from lib.dsp import AdaptiveLevel, LinearResampler
+
+        rate, encoded, display = payload
+        if self.state is None and display:
+            # A subsequent pipeline can arrive while the previous renderer's
+            # socket is idle. Its first writer owns the new display settings.
+            self.fps, self.settings = display
+        if not math.isfinite(rate) or rate <= 0:
+            raise ValueError("invalid visualizer sample rate")
+        samples = np.frombuffer(base64.b64decode(encoded, validate=True), dtype="<f4")
+        if not samples.size:
+            return
+        if self.state is None or rate > self.state.fs:
+            # Use the highest connected rate so a sensor plugged in first
+            # cannot discard the frequencies of a later audio input.
+            self.mix_all()
+            self.converters.clear()
+            self.state = LiveStats(fs=rate, **self.settings)
+            self.level = AdaptiveLevel()
+        if rate != self.state.fs:
+            converter = self.converters.get(client)
+            if converter is None:
+                converter = self.converters[client] = LinearResampler(rate, self.state.fs)
+            samples = converter.process(samples)
+        previous = self.pending.get(client)
+        self.pending[client] = np.concatenate((previous, samples)) if previous is not None and previous.size else samples
+
+    def mix(self, count):
+        if not count:
+            return
+        mix = np.zeros(count, dtype=np.float32)
+        for client, samples in self.pending.items():
+            used = min(samples.size, count)
+            mix[:used] += samples[:used]
+            self.pending[client] = samples[used:]
+        np.clip(mix, -1, 1, out=mix)
+        add_samples(self.state, self.level, mix)
+
+    def mix_all(self):
+        count = max((v.size for v in self.pending.values()), default=0)
+        if count:
+            self.mix(count)
+
+    def tick(self):
+        now = time.monotonic()
+        if self.state is None:
+            return
+        if self.last_mix is None:
+            self.last_mix = now
+        # Give simultaneous pipe fragments one short window in which to
+        # overlap. Account for actual elapsed time when the renderer is busy.
+        elapsed = now - self.last_mix
+        if elapsed < .025:
+            return
+        self.last_mix = now
+        available = max((v.size for v in self.pending.values()), default=0)
+        if available:
+            budget = self.state.fs * elapsed + self.fraction
+            self.fraction = budget % 1
+            self.mix(min(available, max(1, int(budget))))
+            if now - self.last_draw >= 1 / self.fps:
+                self.first_frame = render(state=self.state, first_frame=self.first_frame, terminal=self.terminal)
+                self.last_draw = now
+
+    def remove(self, client):
+        # Include the last partial frame before this socket ID is recycled.
+        converter = self.converters.pop(client, None)
+        if converter is not None:
+            tail = list(converter.blocks(np.empty(0), final=True))
+            if tail:
+                self.pending[client] = np.concatenate([self.pending.get(client, np.empty(0)), *tail])
+        self.mix_all()
+        self.pending.pop(client, None)
+        if not self.pending:
+            self.restore()
+
+    def restore(self):
+        self.mix_all()
+        if self.state and self.state.sample_count:
+            # Release the terminal before the client returns to its shell. The
+            # server briefly stays alive to accept a subsequent pipeline.
+            render(state=self.state, first_frame=self.first_frame, terminal=self.terminal)
+            self.terminal.write("\n" + SHOW_CURSOR)
+            self.terminal.flush()
+        self.state = None
+        self.first_frame = True
+        self.last_mix = None
+        self.fraction = 0.0
+
+    def close(self):
+        try:
+            self.restore()
+        finally:
+            self.terminal.close()
+
+
+def open_visualizer_output(options):
+    return TerminalOutput(options)
+
+
+def add_samples(state, level, raw):
+    filtered = state.preprocess_chunk(raw)
+    peak = float(np.max(np.abs(filtered)))
+    state.add_chunk(filtered, level_norm=level.update(peak, raw.size / state.fs), beat_source=raw)
+
+
+def shared_visualizer(reader, settings, fps, chunk_bytes):
+    from lib.output_bus import Output
+
+    fd = sys.stdout.fileno()
+    terminal = os.ttyname(fd)
+    with Output("visualizer", scope=str(os.fstat(fd).st_rdev), terminal=terminal,
+                fps=fps, settings=settings) as output:
+        # Pace individual files as well as live pipes. This bounds the amount
+        # waiting to be mixed and keeps sources with different rates aligned.
+        size = max(4, min(chunk_bytes, round(.025*reader.sample_rate)*4, 8192))
+        deadline = time.monotonic()
+        display = [fps, settings]
+        for chunk in reader.iter_chunks(chunk_bytes=size):
+            payload = base64.b64encode(chunk.astype("<f4", copy=False).tobytes()).decode("ascii")
+            output.push([reader.sample_rate, payload, display])
+            display = None
+            deadline = max(time.monotonic(), deadline + chunk.size/reader.sample_rate)
+            time.sleep(max(0, deadline-time.monotonic()))
+    return 0
 
 
 @stream_command
@@ -885,7 +1043,7 @@ def main() -> int:
         return 2
 
     # Avoid looking "frozen" when upstream never emits an MSIG1 header.
-    if not args.raw_input and not os.isatty(sys.stdin.fileno()):
+    if not args.raw_input and not os.isatty(sys.stdin.fileno()) and not sys.stdout.isatty():
         print(
             "visualizer: waiting for upstream stream header (MSIG1)...",
             file=sys.stderr,
@@ -900,8 +1058,7 @@ def main() -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
-    state = LiveStats(
-        fs=reader.sample_rate,
+    settings = dict(
         window_seconds=args.window_seconds,
         fft_window_seconds=args.fft_window_seconds,
         spec_rows=args.spec_rows,
@@ -918,6 +1075,16 @@ def main() -> int:
     else:
         chunk_bytes = int(args.chunk_bytes)
 
+    if sys.stdout.isatty():
+        try:
+            return shared_visualizer(reader, settings, args.fps, chunk_bytes)
+        except StreamFormatError:
+            raise
+        except (RuntimeError, OSError, EOFError) as exc:
+            print(f"visualizer: {exc}", file=sys.stderr)
+            return 1
+
+    state = LiveStats(fs=reader.sample_rate, **settings)
     level = AdaptiveLevel()
     first_frame = True
     last_draw = 0.0
@@ -927,12 +1094,7 @@ def main() -> int:
         for chunk in reader.iter_chunks(chunk_bytes=chunk_bytes):
             if chunk.size == 0:
                 continue
-            raw_chunk = chunk
-            filtered = state.preprocess_chunk(raw_chunk)
-            peak = float(np.max(np.abs(filtered)))
-            dt = float(chunk.size / reader.sample_rate)
-            level_norm = level.update(peak, dt)
-            state.add_chunk(filtered, level_norm=level_norm, beat_source=raw_chunk)
+            add_samples(state, level, chunk)
 
             now = time.monotonic()
             if now - last_draw >= draw_dt:

@@ -33,7 +33,8 @@ def parse_led_args(parser):
     return args
 
 
-def run_led_output(name, args, open_led, *, on, off):
+def run_led_output(name, args, *, on, off):
+    from .output_bus import Output
     def stop(_sig, _frame):
         # Interrupt a blocked stdin read so the original LED state is restored.
         raise KeyboardInterrupt
@@ -52,37 +53,26 @@ def run_led_output(name, args, open_led, *, on, off):
                 return 0
             if not math.isfinite(reader.sample_rate) or reader.sample_rate <= 0:
                 raise ValueError("input sample rate must be finite and > 0")
-        with open_led() as led:
+        with Output(name) as led:
             if args.set is not None:
                 led.set(args.set)
-                return 0
-            original = led.get()
-            try:
-                if args.pulse is not None:
-                    # Start from off so an already-lit LED can still blink.
-                    if original != off:
-                        led.set(off)
+            elif args.pulse is not None:
+                for i in range(args.pulse):
+                    led.write(on)
+                    time.sleep(args.on_time)
+                    led.write(off)
+                    if i < args.pulse - 1:
                         time.sleep(args.off_time)
-                    for i in range(args.pulse):
-                        led.set(on)
-                        time.sleep(args.on_time)
-                        led.set(off)
-                        if i < args.pulse - 1 or original != off:
-                            time.sleep(args.off_time)
-                else:
-                    state = original
-                    deadline = time.monotonic()
-                    for rms, duration in reader.iter_rms(args.send_hz):
-                        # Pace unbuffered generators and files as well as live sensors.
-                        deadline = max(deadline, time.monotonic()) + duration
-                        lit = on if rms * args.gain >= args.threshold else off
-                        if lit != state:
-                            led.set(lit)
-                            state = lit
-                        time.sleep(max(0.0, deadline - time.monotonic()))
-            finally:
-                if led.get() != original:
-                    led.set(original)
+            else:
+                state = None
+                deadline = time.monotonic()
+                for rms, duration in reader.iter_rms(args.send_hz):
+                    deadline = max(deadline, time.monotonic()) + duration
+                    value = on if rms * args.gain >= args.threshold else off
+                    if value != state:
+                        led.write(value)
+                        state = value
+                    time.sleep(max(0.0, deadline - time.monotonic()))
         return 0
     except StreamFormatError as exc:
         print(f"{name}: {exc}", file=sys.stderr)

@@ -3,9 +3,10 @@
 
 import argparse
 import math
-import sys
-from contextlib import ExitStack
-from itertools import zip_longest
+import os
+import stat
+import threading
+from collections import deque
 
 from lib.bootstrap import maybe_reexec_venv
 
@@ -36,6 +37,97 @@ def frames(reader, rate, size):
     yield from group_frames(chunks(), size)
 
 
+class MixInput:
+    def __init__(self, name, args, changed):
+        self.name = name
+        self.rate = None
+        self.done = False
+        self.error = None
+        self.blocks = deque()
+        self.changed = changed
+        self.output_rate = None
+        self.size = None
+        self.regular = stat.S_ISREG((os.fstat(0) if name == "-" else os.stat(name)).st_mode)
+        self.worker = threading.Thread(target=self.read, args=(args,), daemon=True)
+
+    def read(self, args):
+        try:
+            # Opening a FIFO can itself block until its writer starts. Each source
+            # owns its descriptor, including stdin, so it cannot delay the others.
+            with (os.fdopen(os.dup(0), "rb") if self.name == "-" else open(self.name, "rb")) as source:
+                try:
+                    rate, prefix = read_header(source, raw=args.raw_input, sample_rate=args.rate)
+                except EOFError:
+                    return
+                reader = FloatSignalReader(source, rate, bytearray(prefix))
+                with self.changed:
+                    self.rate = rate
+                    self.changed.notify_all()
+                    self.changed.wait_for(lambda: self.output_rate is not None)
+                for block in frames(reader, self.output_rate, self.size):
+                    with self.changed:
+                        # Apply backpressure to fast files, with at most four blocks
+                        # of lookahead per input and no effect on slower readers.
+                        self.changed.wait_for(lambda: len(self.blocks) < 4)
+                        self.blocks.append(block)
+                        self.changed.notify_all()
+        except Exception as exc:
+            self.error = exc
+        finally:
+            with self.changed:
+                self.done = True
+                self.changed.notify_all()
+
+
+def mix_inputs(inputs, changed, raw):
+    def check_errors():
+        for source in inputs:
+            if source.error is not None:
+                raise StreamFormatError(f"{source.name}: {source.error}") from source.error
+
+    for source in inputs:
+        source.worker.start()
+    with changed:
+        changed.wait_for(lambda: any(s.rate is not None or s.error for s in inputs) or all(s.done for s in inputs))
+        check_errors()
+        # Choose the highest rate among ready headers. Regular files always
+        # participate; a live producer may arrive later at any sample rate.
+        changed.wait_for(lambda: all(s.rate is not None or s.done for s in inputs), timeout=0.03)
+        changed.wait_for(lambda: all(not s.regular or s.rate is not None or s.done for s in inputs))
+        check_errors()
+        rates = [s.rate for s in inputs if s.rate is not None]
+        if not rates:
+            return
+        rate = max(rates)
+        size = max(1, min(8192, round(rate * 0.01)))
+        for source in inputs:
+            source.output_rate, source.size = rate, size
+        changed.notify_all()
+
+    writer = FloatSignalWriter.to_stdout(sample_rate=rate, raw=raw)
+    while True:
+        with changed:
+            changed.wait_for(lambda: any(s.blocks or s.error for s in inputs) or all(s.done for s in inputs))
+            check_errors()
+            if not any(s.blocks for s in inputs):
+                return
+            # Leave a block of jitter tolerance to align simultaneous live sources.
+            # An idle producer then contributes silence while the others advance.
+            if not all(s.blocks or s.done for s in inputs):
+                timeout = min(0.05, size / rate) if any(not s.regular and not s.done for s in inputs) else None
+                changed.wait_for(lambda: all(s.blocks or s.done for s in inputs) or any(s.error for s in inputs),
+                                 timeout=timeout)
+            check_errors()
+            blocks = [s.blocks.popleft() for s in inputs if s.blocks]
+            changed.notify_all()
+        mixed = np.zeros(max(map(len, blocks)), dtype=np.float64)
+        for block in blocks:
+            mixed[:len(block)] += block
+        # Float streams retain headroom so ending one source never rescales the others.
+        writer.write(mixed)
+        writer.flush()
+
+
 @stream_command
 def main():
     parser = argparse.ArgumentParser(allow_abbrev=False, description=__doc__)
@@ -46,31 +138,12 @@ def main():
     if args.inputs.count("-") > 1:
         parser.error("stdin (-) can appear only once")
     install_sigpipe_default()
-    with ExitStack() as stack:
-        readers = []
-        for name in args.inputs:
-            try:
-                source = sys.stdin.buffer if name == "-" else stack.enter_context(open(name, "rb"))
-                rate, prefix = read_header(source, raw=args.raw_input, sample_rate=args.rate)
-            except EOFError:
-                continue
-            except (OSError, StreamFormatError) as exc:
-                parser.error(f"{name}: {exc}")
-            readers.append(FloatSignalReader(source, rate, bytearray(prefix)))
-        if not readers:
-            return 0
-        # Using the highest input rate retains the bandwidth of every source.
-        rate = max(reader.sample_rate for reader in readers)
-        writer = FloatSignalWriter.to_stdout(sample_rate=rate, raw=args.raw_output)
-        size = max(1, min(8192, round(rate * 0.01)))
-        for blocks in zip_longest(*(frames(reader, rate, size) for reader in readers)):
-            active = [block for block in blocks if block is not None]
-            mixed = np.zeros(max(map(len, active)), dtype=np.float64)
-            for block in active:
-                mixed[:len(block)] += block
-            # Fixed gain keeps the remaining signals steady when a shorter input ends.
-            writer.write(mixed / len(args.inputs))
-            writer.flush()
+    changed = threading.Condition()
+    try:
+        inputs = [MixInput(name, args, changed) for name in args.inputs]
+        mix_inputs(inputs, changed, args.raw_output)
+    except (OSError, StreamFormatError) as exc:
+        parser.error(str(exc))
     return 0
 
 
