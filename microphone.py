@@ -45,8 +45,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--block-size",
         type=int,
-        default=512,
-        help="Audio callback block size in frames.",
+        default=0,
+        help="Capture block size in frames (default: device-selected).",
     )
     parser.add_argument("--raw-output", action="store_true", help="Write headerless little-endian float32 mono samples.")
     return parser.parse_args()
@@ -77,8 +77,8 @@ def resolve_input_rate(sd: object, requested: float | None, device: object) -> f
 
 def main() -> int:
     args = parse_args()
-    if args.block_size <= 0:
-        raise SystemExit("--block-size must be > 0")
+    if args.block_size < 0:
+        raise SystemExit("--block-size must be >= 0")
 
     from lib.signal_stream import FloatSignalWriter
 
@@ -116,6 +116,7 @@ def main() -> int:
             samplerate=rate,
             dtype="float32",
             blocksize=args.block_size,
+            latency="low",
             callback=callback,
         ):
             writer = FloatSignalWriter.to_stdout(sample_rate=rate, raw=args.raw_output)

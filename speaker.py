@@ -3,6 +3,8 @@
 
 
 import argparse
+from collections import deque
+import threading
 import sys
 from pathlib import Path
 
@@ -36,8 +38,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--block-size",
         type=int,
-        default=1024,
-        help="Output block size in frames.",
+        default=0,
+        help="Playback block size in frames (default: device-selected).",
     )
     add_raw_input_args(parser)
     return parser.parse_args()
@@ -46,8 +48,8 @@ def parse_args() -> argparse.Namespace:
 @stream_command
 def main() -> int:
     args = parse_args()
-    if args.block_size <= 0:
-        raise SystemExit("--block-size must be > 0")
+    if args.block_size < 0:
+        raise SystemExit("--block-size must be >= 0")
 
     from lib.dsp import LinearResampler
     from lib.signal_stream import FloatSignalReader, is_tty_stdin
@@ -77,17 +79,67 @@ def main() -> int:
         else None
     )
 
+    # Blocking PortAudio writes add a second playback buffer on Core Audio.
+    # Supply the device callback directly and bound read-ahead for live pipes.
+    block = args.block_size or max(1, round(output_rate * 0.004))
+    ready = deque()
+    finished = threading.Event()
+    room = threading.Event()
+    submitted = consumed = 0
+    device_frames = block
+    pending = np.empty(0, dtype=np.float32)
+
+    def playback(out, frames, _times, _status):
+        nonlocal pending, consumed, device_frames
+        device_frames = frames
+        out.fill(0)
+        offset = 0
+        while offset < frames:
+            if not len(pending):
+                if not ready:
+                    break
+                chunk = ready.popleft()
+                if chunk is None:
+                    raise sd.CallbackStop
+                pending = chunk
+            n = min(len(pending), frames - offset)
+            out[offset:offset + n, 0] = pending[:n]
+            pending = pending[n:]
+            offset += n
+            consumed += n
+        room.set()
+
     with sd.OutputStream(
-        channels=1,
-        samplerate=output_rate,
-        dtype="float32",
-        blocksize=args.block_size,
+        channels=1, samplerate=output_rate, dtype="float32", blocksize=args.block_size,
+        latency="low", callback=playback, finished_callback=finished.set,
     ) as stream:
-        for chunk in reader.iter_chunks(chunk_bytes=8192):
-            out = resampler.process(chunk) if resampler is not None else chunk
-            if out.size == 0:
-                continue
-            stream.write(np.asarray(out, dtype=np.float32).reshape(-1, 1))
+        def enqueue(chunk):
+            nonlocal submitted
+            # Count frames, since pipe reads can contain a single sample and the
+            # host may change its callback size. Keep two device buffers available.
+            room.clear()
+            while submitted - consumed >= max(3 * block, 2 * device_frames):
+                room.wait(0.1)
+                room.clear()
+                if not stream.active:
+                    raise SystemExit("speaker: output device stopped")
+            submitted += len(chunk)
+            ready.append(chunk)
+
+        for chunk in reader.iter_chunks(chunk_bytes=block * 4):
+            if resampler is None:
+                enqueue(chunk)
+            else:
+                for samples in resampler.blocks(chunk, block_size=block):
+                    enqueue(samples)
+        if resampler is not None:
+            for tail in resampler.blocks([], block_size=block, final=True):
+                enqueue(tail)
+        # Let the device play the final partial buffer before closing the stream.
+        ready.append(None)
+        while not finished.wait(0.1):
+            if not stream.active:
+                break
 
     return 0
 

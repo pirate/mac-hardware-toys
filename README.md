@@ -17,7 +17,7 @@ This repo exposes that hardware as small, fast, composable Unix CLIs backed by A
 
 * **transformers:**  (pipe any signal source in, outputs new signal)
 
-  * 🎼 `autotune` (tune pitches to a scale with `--scale`, `--root`, and `--strength`)
+  * 🎼 `autotune` (tune pitches to C major by default, with `--scale`, `--root`, and `--strength`)
   * 🎚 `mix` (average mono streams at the highest input rate, using `-` for stdin)
   * 🎚 [`volume-shift`](#volume-shift-gain)
   * ⏭ [`frequency-shift`](#frequency-shift-factor)

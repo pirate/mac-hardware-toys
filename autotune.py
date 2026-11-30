@@ -25,12 +25,12 @@ def note(text):
 @stream_command
 def main():
     parser = argparse.ArgumentParser(allow_abbrev=False, description=__doc__)
-    parser.add_argument("--scale", choices=SCALES, default="chromatic", help="Target scale (default: chromatic; pentatonic is major pentatonic).")
+    parser.add_argument("--scale", choices=SCALES, default="major", help="Target scale (default: major; pentatonic is major pentatonic).")
     parser.add_argument("--root", type=note, default=0, metavar="NOTE", help="Root note (default: C).")
     parser.add_argument("--strength", type=finite_float, default=1.0, help="Pitch correction from 0 to 1 (default: 1).")
     parser.add_argument("--reference-hz", type=finite_float, default=440.0, help="A4 tuning frequency in Hz (default: 440).")
-    parser.add_argument("--window-seconds", type=finite_float, default=0.064,
-                        help="Analysis window in seconds; longer windows resolve closer pitches (default: 0.064).")
+    parser.add_argument("--window-seconds", type=finite_float, default=0.032,
+                        help="Analysis window in seconds; longer windows resolve closer pitches (default: 0.032).")
     add_raw_input_args(parser)
     parser.add_argument("--raw-output", action="store_true", help="Write headerless float32 mono samples.")
     args = parser.parse_args()
