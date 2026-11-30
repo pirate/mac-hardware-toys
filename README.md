@@ -200,7 +200,6 @@ gyroscope | tee >(speaker) | visualizer
   - With piped input, RMS signal strength controls vibration intensity at `--send-hz` (default `50`, range `10..200`). `--gain` scales the input before clipping to `0..1`; `--level` sets maximum strength (`0..1`, default `1`). Silence produces no vibration.
   - The motor follows the strongest input pitch, clamped to 100–4000 Hz. Standalone pulses use `--frequency` (default 200 Hz).
   - Uses the same private `MultitouchSupport` actuator APIs as [nospeaker](https://github.com/os6/nospeaker). Requires macOS and a Force Touch MacBook trackpad or Magic Trackpad 2 or newer; prefers the built-in trackpad. No extra binary or root access is required by the command.
-  - Bursts end automatically; EOF or Ctrl-C closes the actuator. Private APIs may change with macOS updates.
 
 ### `visualizer`
 
