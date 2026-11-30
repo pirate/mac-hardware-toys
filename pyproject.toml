@@ -1,70 +1,95 @@
 [project]
 name = "mac-hardware-toys"
-version = "0.3.2"
+version = "0.4.0"
 description = "A collection of pipe-able commands for playing with Apple Silicon sensor hardware and peripherals."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "numpy>=1.26",
+    "opencv-python>=4.10; sys_platform == 'darwin'",
     "pywavelets>=1.4",
     "sounddevice>=0.4",
 ]
 
 [project.scripts]
 "accelerometer" = "accelerometer:main"
+"airpods-accelerometer" = "airpods_accelerometer:main"
+"airpods-gyroscope" = "airpods_gyroscope:main"
 "ambient-light" = "ambient_light:main"
 "autotune" = "autotune:main"
 "bandpass" = "bandpass:main"
+"camera-motion" = "camera_motion:main"
 "capslock-light" = "capslock_light:main"
 "fan-speed" = "fan_speed:main"
 "frequency-shift" = "frequency_shift:main"
 "gyroscope" = "gyroscope:main"
 "heartbeat" = "heartbeat:main"
 "keyboard-brightness" = "keyboard_brightness:main"
+"latency-bandwidth" = "latency_bandwidth:main"
 "lid-angle" = "lid_angle:main"
+"lid-magnetic-flux" = "lid_magnetic_flux:main"
+"magnetometer" = "magnetometer:main"
+"magsafe-led" = "magsafe_led:main"
 "metronome" = "metronome:main"
 "microphone" = "microphone:main"
 "mix" = "mix:main"
+"power-sensor" = "power_sensor:main"
 "screen-brightness" = "screen_brightness:main"
+"screen-color" = "screen_color:main"
 "sine" = "sine:main"
 "speaker" = "speaker:main"
+"temp-sensor" = "temp_sensor:main"
+"trackpad-force" = "trackpad_force:main"
 "trackpad-vibration" = "trackpad_vibration:main"
 "trackpad-xy" = "trackpad_xy:main"
 "visualizer" = "visualizer:main"
 "volume-shift" = "volume_shift:main"
+"wifi-signal" = "wifi_signal:main"
 
 [tool.setuptools]
 package-dir = {"" = "."}
 packages = ["lib"]
 py-modules = [
     "accelerometer",
+    "airpods_accelerometer",
+    "airpods_gyroscope",
     "ambient_light",
     "autotune",
     "bandpass",
+    "camera_motion",
     "capslock_light",
     "fan_speed",
     "frequency_shift",
     "gyroscope",
     "heartbeat",
     "keyboard_brightness",
+    "latency_bandwidth",
     "lid_angle",
+    "lid_magnetic_flux",
+    "magnetometer",
+    "magsafe_led",
     "metronome",
     "microphone",
     "mix",
+    "power_sensor",
     "screen_brightness",
+    "screen_color",
     "sine",
     "speaker",
+    "temp_sensor",
+    "trackpad_force",
     "trackpad_vibration",
     "trackpad_xy",
     "visualizer",
     "volume_shift",
+    "wifi_signal",
 ]
 
 [tool.setuptools.data-files]
 lib = ["lib/KBPulse", "lib/LICENSE"]
 
 [tool.setuptools.package-data]
-lib = ["NOSPEAKER_LICENSE"]
+lib = ["NOSPEAKER_LICENSE", "HeadphoneMotion.m", "HeadphoneMotion.app/Contents/Info.plist", "HeadphoneMotion.app/Contents/MacOS/HeadphoneMotion", "HeadphoneMotion.app/Contents/_CodeSignature/CodeResources"]
 
 
 [build-system]

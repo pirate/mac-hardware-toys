@@ -1,84 +1,62 @@
 #!/usr/bin/env python3
-"""Stream ambient light sensor as MSIG1 tone or JSONL."""
-
+"""Map ambient illuminance and color to a mono tone."""
 
 import argparse
 import math
-import struct
 import sys
-from pathlib import Path
-
-REPO_ROOT = Path(__file__).resolve().parent
-LIB_ROOT = REPO_ROOT / "lib"
-for _p in (LIB_ROOT, REPO_ROOT):
-    if str(_p) not in sys.path:
-        sys.path.insert(0, str(_p))
 
 from lib.bootstrap import maybe_reexec_venv
 
 maybe_reexec_venv(__file__)
 
 
-def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        allow_abbrev=False,
-        description="Read Apple ambient light sensor and map intensity to a tone stream."
-    )
-    from lib.sensor_tone import add_tone_output_args
+def main():
+    from lib.mac_telemetry import IOKit
+    from lib.polled_sensor import run_polled_sensor
+    from lib.sensor_tone import SensorFrame, add_tone_output_args, clamp01, normalize
 
-    add_tone_output_args(
-        parser,
-        default_rate=24_000.0,
-        default_low_hz=500.0,
-        default_high_hz=5_000.0,
-        default_quiet=0.02,
-        default_loud=0.7,
-    )
-    return parser.parse_args()
+    parser = argparse.ArgumentParser(allow_abbrev=False, description=__doc__)
+    channels = ("lux", "x", "y", "z", "ch0", "ch1", "ch2", "ch3")
+    axes = (*channels, "chromaticity-x", "chromaticity-y")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--channel", choices=channels, default="lux",
+                      help="Illuminance, CIE XYZ component, or raw optical channel (default: lux).")
+    mode.add_argument("--color-aware", action="store_true", help="Map CIE x chromaticity to pitch and illuminance to volume.")
+    parser.add_argument("--pitch", choices=axes, help="Override the pitch source.")
+    parser.add_argument("--volume", choices=axes, help="Override the volume source.")
+    add_tone_output_args(parser)
+    args = parser.parse_args()
+    pitch = args.pitch or ("chromaticity-x" if args.color_aware else args.channel)
+    volume = args.volume or args.channel
+    try:
+        with IOKit().events(4, 12) as events:
+            def read():
+                for _, values in events(range(10)):
+                    lux, ch0, ch1, ch2, ch3, _, color_space, x, y, z = values
+                    data = {"lux": lux, "ch0": ch0, "ch1": ch1, "ch2": ch2, "ch3": ch3}
+                    # Apple's ambient-light event labels its components with a color space.
+                    if color_space == 1:
+                        data.update(x=x, y=y, z=z)
+                        total = x + y + z
+                        data.update(chromaticity_x=x / total if total else 0, chromaticity_y=y / total if total else 0)
 
+                    def level(source):
+                        key = source.replace("-", "_")
+                        if key not in data:
+                            raise RuntimeError("this ambient light sensor does not report CIE XYZ")
+                        if source.startswith("chromaticity"):
+                            return normalize(data[key], 0.15, 0.65)
+                        # Log illuminance keeps indoor changes audible across the daylight range.
+                        maximum = 65535 if source.startswith("ch") else 20000
+                        return clamp01(math.log1p(max(0, data[key])) / math.log1p(maximum))
 
-def main() -> int:
-    args = parse_args()
+                    return SensorFrame(level(pitch), data, level(volume))
+                raise RuntimeError("ambient light sensor is unavailable")
 
-    from lib.sensor_tone import (
-        SPUReportStream,
-        SensorFrame,
-        clamp01,
-        require_root,
-        run_sensor_source,
-        tone_config_from_args,
-    )
-
-    tone = tone_config_from_args(args)
-
-    def parse_report(_ts: float, report: bytes) -> SensorFrame | None:
-        if len(report) < 44:
-            return None
-        try:
-            raw = float(struct.unpack_from("<f", report, 40)[0])
-        except struct.error:
-            return None
-        if not math.isfinite(raw):
-            return None
-        intensity = clamp01(raw)
-        return SensorFrame(
-            level=intensity,
-            values={
-                "intensity": intensity,
-                "raw_intensity": raw,
-            },
-        )
-
-    require_root(__file__)
-    stream = SPUReportStream(usage_page=0xFF00, usage=0x0004)
-    return run_sensor_source(
-        sensor_name="ambient-light",
-        stream=stream,
-        parse_report=parse_report,
-        tone=tone,
-        json_mode=bool(args.json),
-        raw=args.raw_output,
-    )
+            return run_polled_sensor("ambient-light", args, read, interval=0.1)
+    except (OSError, RuntimeError, AttributeError) as exc:
+        print(f"ambient-light: {exc}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

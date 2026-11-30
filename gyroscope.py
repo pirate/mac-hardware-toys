@@ -136,12 +136,9 @@ def parse_args() -> argparse.Namespace:
         default_quiet=0.02,
         default_loud=0.7,
     )
-    parser.add_argument(
-        "--axis",
-        choices=("roll", "pitch", "yaw"),
-        default="roll",
-        help="Orientation axis to map into 0..360 tone control (default: roll).",
-    )
+    for control in ("pitch", "volume"):
+        parser.add_argument(f"--{control}", choices=("roll", "pitch", "yaw"), default="roll",
+                            help=f"Orientation axis controlling {control} (default: roll).")
     parser.add_argument(
         "--decimate",
         type=int,
@@ -151,12 +148,10 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def _angle_for_axis(axis: str, roll: float, pitch: float, yaw: float) -> float:
-    if axis == "pitch":
-        return pitch
-    if axis == "yaw":
-        return yaw
-    return roll
+def orientation_levels(angles, pitch, volume):
+    # Preserve the native tool's circular 0..360 orientation mapping for each axis.
+    levels = dict(zip(("roll", "pitch", "yaw"), ((angle % 360.0) / 360.0 for angle in angles)))
+    return levels[pitch], levels[volume]
 
 
 def main() -> int:
@@ -167,7 +162,6 @@ def main() -> int:
     from lib.spu_sensor import SHM_SIZE, sensor_worker, shm_read_new, shm_read_new_gyro
 
     tone = tone_config_from_args(args)
-    axis = str(args.axis)
     decimate = max(1, int(args.decimate))
 
     require_root(__file__)
@@ -185,7 +179,7 @@ def main() -> int:
 
     ahrs = MahonyOrientation()
     mapper = ToneMapper(tone)
-    level = 0.0
+    level = volume_level = 0.0
 
     def _stop(_sig: int, _frame: object) -> None:
         nonlocal running
@@ -228,17 +222,15 @@ def main() -> int:
 
                     ahrs.update_with_accel(ax, ay, az, dt)
                     roll, pitch, yaw = ahrs.euler_deg()
-                    angle = _angle_for_axis(axis, roll, pitch, yaw)
-                    orientation = (angle + 360.0) % 360.0
-                    level = orientation / 360.0
-                    freq_hz, amp = mapper.map(level)
+                    level, volume_level = orientation_levels((roll, pitch, yaw), args.pitch, args.volume)
+                    freq_hz, amp = mapper.map(level, volume_level)
                     gx, gy, gz = ahrs.gyro_latest
 
                     payload = {
                         "sensor": "gyroscope",
                         "time": time.time(),
-                        "axis": axis,
-                        "orientation_proxy_deg": orientation,
+                        "pitch_axis": args.pitch,
+                        "volume_axis": args.volume,
                         "roll_deg": roll,
                         "pitch_deg": pitch,
                         "yaw_deg": yaw,
@@ -280,11 +272,9 @@ def main() -> int:
 
                 ahrs.update_with_accel(ax, ay, az, dt)
                 roll, pitch, yaw = ahrs.euler_deg()
-                angle = _angle_for_axis(axis, roll, pitch, yaw)
-                orientation = (angle + 360.0) % 360.0
-                level = orientation / 360.0
+                level, volume_level = orientation_levels((roll, pitch, yaw), args.pitch, args.volume)
 
-            writer.write(synth.render(level=level, frames=chunk_frames))
+            writer.write(synth.render_tone(*mapper.map(level, volume_level), frames=chunk_frames))
             writer.flush()
             # A fast downstream reader must not accelerate the sensor clock.
             next_chunk = max(next_chunk + chunk_frames / tone.sample_rate, time.monotonic())

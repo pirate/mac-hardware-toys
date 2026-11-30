@@ -21,7 +21,8 @@ class _Contact(C.Structure):
     _fields_ = [
         ("frame", C.c_int32), ("timestamp", C.c_double), ("identifier", C.c_int32),
         ("state", C.c_int32), ("finger_id", C.c_int32), ("hand_id", C.c_int32),
-        ("x", C.c_float), ("y", C.c_float), ("remaining", C.c_byte * 56),
+        ("x", C.c_float), ("y", C.c_float), ("velocity", C.c_float * 2),
+        ("capacitance", C.c_float), ("pressure", C.c_float), ("remaining", C.c_byte * 40),
     ]
 
 
@@ -44,9 +45,23 @@ def _touch_positions(contacts, count: int) -> dict[int, tuple[float, float]]:
     return positions
 
 
-@contextmanager
 def trackpad_contacts(on_contact: Callable[[dict[int, tuple[float, float]]], None]):
     """Subscribe to normalized finger positions on the default multitouch device."""
+    return _contact_frames(lambda contacts, count: on_contact(_touch_positions(contacts, count)))
+
+
+def trackpad_pressures(on_pressure: Callable[[float, int], None]):
+    """Sum the native pressure field across fingers actually touching the pad."""
+    def receive(contacts, count):
+        pressures = [c.pressure for c in contacts[:count] if c.state in (3, 4)
+                     and math.isfinite(c.pressure) and c.pressure >= 0] if contacts else []
+        on_pressure(sum(pressures), len(pressures))
+
+    return _contact_frames(receive, require_force=True)
+
+
+@contextmanager
+def _contact_frames(on_frame, *, require_force=False):
     if sys.platform != "darwin":
         raise RuntimeError("trackpad input requires macOS")
     try:
@@ -59,6 +74,8 @@ def trackpad_contacts(on_contact: Callable[[dict[int, tuple[float, float]]], Non
             "MTDeviceStop": ([C.c_void_p], C.c_int32),
             "MTDeviceRelease": ([C.c_void_p], None),
         }
+        if require_force:
+            signatures["MTDeviceSupportsForce"] = ([C.c_void_p], C.c_bool)
         for name, (args, result) in signatures.items():
             fn = getattr(mt, name)
             fn.argtypes, fn.restype = args, result
@@ -68,12 +85,14 @@ def trackpad_contacts(on_contact: Callable[[dict[int, tuple[float, float]]], Non
     @_FrameCallback
     def receive(_device, contacts, count, _timestamp, _frame):
         # Copy coordinates before macOS reuses the native frame buffer.
-        on_contact(_touch_positions(contacts, count))
+        on_frame(contacts, count)
 
     device = mt.MTDeviceCreateDefault()
     if not device:
         raise RuntimeError("no trackpad found")
     try:
+        if require_force and not mt.MTDeviceSupportsForce(device):
+            raise RuntimeError("the default trackpad does not support Force Touch")
         mt.MTRegisterContactFrameCallback(device, receive)
         try:
             status = mt.MTDeviceStart(device, 0)

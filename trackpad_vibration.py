@@ -33,7 +33,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--send-hz", type=finite_float, default=50.0, help="Vibration update rate, 10..200 Hz (default: 50).")
     parser.add_argument("--raw-input", action="store_true", help="Read raw little-endian float32 input (requires --rate).")
     parser.add_argument("--rate", type=finite_float, help="Sample rate in Hz for raw input.")
+    from lib.signal_stream import add_output_mapping, swapped_output_mapping
+    targets = ("frequency", "level")
+    add_output_mapping(parser, targets)
     args = parser.parse_args(argv)
+    args.swap = swapped_output_mapping(parser, args, targets)
+    if args.pulse is not None and (args.pitch or args.volume):
+        parser.error("--pitch and --volume select mappings for piped input")
     if args.pulse is not None and args.pulse < 0:
         parser.error("--pulse must be >= 0")
     if args.on_time < 0 or args.off_time < 0:
@@ -113,7 +119,12 @@ def main() -> int:
                     frequency = 200.0 if measured is None else max(100.0, min(4000.0, measured))
                     duration = len(frame) / reader.sample_rate
                     rms = float(np.sqrt(np.mean(frame.astype(np.float64) ** 2)))
-                    level = min(1.0, rms * args.gain) * args.level
+                    loudness = min(1.0, rms * args.gain)
+                    level = loudness * args.level
+                    if args.swap:
+                        # Map equally spaced octaves to equally spaced strength levels.
+                        level = args.level * math.log(frequency / 100, 40) if loudness else 0.0
+                        frequency = 100 * 40 ** loudness
                     deadline = play_for(controller, args, frequency, level, duration, deadline)
         return 0
     except StreamFormatError as exc:

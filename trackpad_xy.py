@@ -20,16 +20,21 @@ from lib.trackpad import trackpad_contacts
 
 
 class TrackpadTones:
-    def __init__(self, mapper: ToneMapper) -> None:
+    def __init__(self, mapper: ToneMapper, pitch="x", volume="y") -> None:
         self.mapper = mapper
+        self.pitch = 0 if pitch == "x" else 1
+        self.volume = 0 if volume == "x" else 1
         self.voices: dict[int, ToneSynth] = {}
+
+    def target(self, position):
+        return self.mapper.map(position[self.pitch], position[self.volume])
 
     def render(self, positions: dict[int, tuple[float, float]], frames: int) -> np.ndarray:
         samples = np.zeros(frames, dtype=np.float32)
         # Normalize only when the combined amplitudes could clip, so touching a
         # quiet spot doesn't turn down an existing tone. Ramp each voice to its
         # adjusted amplitude, including fading released fingers to zero.
-        targets = {key: self.mapper.map(x, y) for key, (x, y) in positions.items()}
+        targets = {key: self.target(position) for key, position in positions.items()}
         divisor = max(1.0, sum(volume for _, volume in targets.values()))
         for key, (frequency, volume) in targets.items():
             if key not in self.voices:
@@ -48,6 +53,8 @@ def main() -> int:
         description="Play one tone per finger. Slide right for higher frequency, up for more volume.",
     )
     add_tone_output_args(parser, default_quiet=0.0)
+    parser.add_argument("--pitch", choices=("x", "y"), default="x", help="Touch coordinate controlling pitch (default: x).")
+    parser.add_argument("--volume", choices=("x", "y"), default="y", help="Touch coordinate controlling volume (default: y).")
     args = parser.parse_args()
     tone = tone_config_from_args(args)
     mapper = ToneMapper(tone)
@@ -76,13 +83,14 @@ def main() -> int:
 
 
 def stream(events, mapper, args, output) -> None:
+    synth = TrackpadTones(mapper, args.pitch, args.volume)
     if args.json:
         while True:
             while events:
                 ts, positions = events.popleft()
                 touches = []
                 for key, (x, y) in positions.items():
-                    frequency, volume = mapper.map(x, y)
+                    frequency, volume = synth.target((x, y))
                     touches.append({"id": key, "x": x, "y": y, "freq_hz": frequency, "volume": volume})
                 record = {"sensor": "trackpad-xy", "time": ts, "touches": touches}
                 output.write((json.dumps(record, separators=(",", ":")) + "\n").encode())
@@ -93,7 +101,6 @@ def stream(events, mapper, args, output) -> None:
     writer = FloatSignalWriter(output, rate)
     if not args.raw_output:
         writer.write_header()
-    synth = TrackpadTones(mapper)
     frames = max(1, round(rate * 0.01))
     deadline = time.monotonic()
     while True:

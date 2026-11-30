@@ -51,6 +51,19 @@ def add_raw_input_args(parser):
     parser.add_argument("--rate", type=finite_float, help="Input sample rate in Hz (required with --raw-input).")
 
 
+def add_output_mapping(parser, targets):
+    for control, default in zip(("pitch", "volume"), targets):
+        parser.add_argument(f"--{control}", choices=targets,
+                            help=f"Output controlled by incoming {control} (default: {default}).")
+
+
+def swapped_output_mapping(parser, args, targets):
+    # Assign the other control automatically when only one side is changed.
+    if args.pitch and args.pitch == args.volume:
+        parser.error("--pitch and --volume must drive different outputs")
+    return args.pitch == targets[1] or args.volume == targets[0]
+
+
 @dataclass
 class FloatSignalReader:
     """Incrementally read float32 mono samples from a stream."""

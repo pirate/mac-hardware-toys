@@ -306,8 +306,8 @@ class _SMCKeyData(ctypes.Structure):
 
 
 @dataclass
-class FanSpeedController:
-    """Set Mac fan RPM via AppleSMC private IOKit APIs (Apple Silicon)."""
+class AppleSMC:
+    """Read and write named AppleSMC keys through an IOKit connection."""
 
     _SMC_INDEX = 2
     _SMC_READ_BYTES = 5
@@ -323,26 +323,7 @@ class FanSpeedController:
         self._iokit = None
         self._last_kr = None
         self._write_error: str | None = None
-        self._fan_indices: list[int] = []
-        self._mode_keys: dict[int, str] = {}
-        self._fan_mins: dict[int, float] = {}
-        self._fan_maxs: dict[int, float] = {}
         self._open_applesmc()
-        if self._conn:
-            self._init_applesmc_backend()
-
-    @staticmethod
-    def _encode_fpe2_bytes(value: float) -> bytes:
-        scaled = int(round(max(0.0, float(value)) * 4.0))
-        scaled = max(0, min(0xFFFF, scaled))
-        return scaled.to_bytes(2, byteorder="big", signed=False)
-
-    @staticmethod
-    def _decode_fpe2_bytes(data: bytes) -> float | None:
-        if len(data) < 2:
-            return None
-        raw = int.from_bytes(data[:2], byteorder="big", signed=False)
-        return float(raw) / 4.0
 
     @staticmethod
     def _key_to_u32(key: str) -> int:
@@ -484,6 +465,33 @@ class FanSpeedController:
             self._write_error = f"AppleSMC rejected write to {key} (status {response.result:#04x})"
             return False
         return True
+
+
+@dataclass
+class FanSpeedController(AppleSMC):
+    """Set Mac fan RPM via AppleSMC private IOKit APIs (Apple Silicon)."""
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        self._fan_indices: list[int] = []
+        self._mode_keys: dict[int, str] = {}
+        self._fan_mins: dict[int, float] = {}
+        self._fan_maxs: dict[int, float] = {}
+        if self._conn:
+            self._init_applesmc_backend()
+
+    @staticmethod
+    def _encode_fpe2_bytes(value: float) -> bytes:
+        scaled = int(round(max(0.0, float(value)) * 4.0))
+        scaled = max(0, min(0xFFFF, scaled))
+        return scaled.to_bytes(2, byteorder="big", signed=False)
+
+    @staticmethod
+    def _decode_fpe2_bytes(data: bytes) -> float | None:
+        if len(data) < 2:
+            return None
+        raw = int.from_bytes(data[:2], byteorder="big", signed=False)
+        return float(raw) / 4.0
 
     def _read_rpm_key(self, key: str) -> float | None:
         record = self._read_key(key)

@@ -8,34 +8,47 @@ This repo exposes that hardware as small, fast, composable Unix CLIs backed by A
 
 [Play with the interactive patch bay](https://pirate.github.io/mac-hardware-toys/).
 
-* **sensors:**  ( only supported on non-Intel Apple laptops)
+* **Sensors**
 
   * 📳 [`accelerometer`](#accelerometer)
-  * 🪐 [`gyroscope`](#gyroscope)
-  * 🎤︎︎ [`microphone`](#microphone)
-  * 💻 [`lid-angle`](#lid-angle)
+  * 🎧 [`airpods-accelerometer`](#airpods-accelerometer)
+  * 🎧 [`airpods-gyroscope`](#airpods-gyroscope)
   * 💡 [`ambient-light`](#ambient-light)
+  * 📷 [`camera-motion`](#camera-motion)
+  * 🪐 [`gyroscope`](#gyroscope)
+  * 🌐 [`latency-bandwidth`](#latency-bandwidth)
+  * 💻 [`lid-angle`](#lid-angle)
+  * 🧲 [`lid-magnetic-flux`](#lid-magnetic-flux)
+  * 🧭 [`magnetometer`](#magnetometer)
+  * 🎤 [`microphone`](#microphone)
+  * ⚡ [`power-sensor`](#power-sensor)
+  * 〰️ [`sine`](#sine)
+  * 🌡️ [`temp-sensor`](#temp-sensor)
+  * 👇 [`trackpad-force`](#trackpad-force)
   * 👆 [`trackpad-xy`](#trackpad-xy)
+  * 📶 [`wifi-signal`](#wifi-signal)
 
-* **transformers:**  (pipe any signal source in, outputs new signal)
+* **Transformers**
 
-  * 🎼 [`autotune`](#autotune) (tune pitches to C major by default, with `--scale`, `--root`, and `--strength`)
-  * 🎚 [`mix`](#mix) (average mono streams at the highest input rate, using `-` for stdin)
-  * 🎚 [`volume-shift`](#volume-shift-gain)
-  * ⏭ [`frequency-shift`](#frequency-shift-factor)
+  * 🎼 [`autotune`](#autotune)
   * 🗜 [`bandpass`](#bandpass-low_hz-high_hz)
+  * ⏭ [`frequency-shift`](#frequency-shift-factor)
+  * ❤️ [`heartbeat`](#heartbeat)
   * 🥁 [`metronome`](#metronome-bpm)
-  * ❤️ [`heartbeat`](#heartbeat) detect human-heartbeat BPM or any dominant beat in music or other sensor data between 60 ~ 180 BPM
+  * 🎚 [`mix`](#mix)
+  * 🎚 [`volume-shift`](#volume-shift-gain)
 
-* **outputs:**
+* **Outputs**
 
-  * 📊 [`visualizer`](#visualizer) (live TUI that shows frequency bins, histogram, and more)
+  * 🟢 [`capslock-light`](#capslock-light)
+  * 𖣘 [`fan-speed`](#fan-speed)
+  * ⌨️ [`keyboard-brightness`](#keyboard-brightness)
+  * 🔌 [`magsafe-led`](#magsafe-led)
+  * 🔆 [`screen-brightness`](#screen-brightness)
+  * 🌈 [`screen-color`](#screen-color)
   * 🔈 [`speaker`](#speaker)
-  * 📳 [`trackpad-vibration`](#trackpad-vibration) (Force Touch trackpad)
-  * 🟢 [`capslock-light`](#capslock-light) (built-in Caps Lock LED)
-  * ⌨️ [`keyboard-brightness`](#keyboard-brightness) ( only on `M*` Mac laptops)
-  * 🔆 [`screen-brightness`](#screen-brightness) ( only on `M*` Mac laptops)
-  * 𖣘 [`fan-speed`](#fan-speed) ( only on `M*` Mac laptops)
+  * 📳 [`trackpad-vibration`](#trackpad-vibration)
+  * 📊 [`visualizer`](#visualizer)
 
 
 ---
@@ -94,8 +107,6 @@ microphone | screen-brightness
 lid-angle | speaker
 ```
 
-<a name="trackpad-xy"></a>
-
 ```bash
 # play the trackpad or print each touch’s ID, coordinates, frequency, and volume
 trackpad-xy --low-hz 110 --high-hz 880 | speaker
@@ -124,18 +135,19 @@ gyroscope | tee >(speaker) | visualizer
 
 ## Tools
 
+For sensors with multiple dimensions, choose what drives each tone with `--pitch` and `--volume`. For example, `trackpad-xy --pitch=y --volume=x | speaker` swaps the touch axes. Each command lists its choices in `--help`.
+
 ### `accelerometer`
 
 - Purpose: read Apple SPU accelerometer and emit mono signal.
-- Args: `--rate <hz>` (<= 800), `--axis x|y|z|mag`, `--raw-output`.
+- Use `--axis x|y|z|mag` for a measured waveform up to 800 Hz. Use `--pitch` and `--volume` for a tone, for example `accelerometer --pitch=x --volume=mag | speaker`.
 - Notes: requires root; when run from a terminal it auto-prompts via `sudo`.
 
 ### `ambient-light`
 
-- Purpose: read ambient light sensor and emit tone mapped from low light to high light.
-- Default mapping: `500 Hz -> 5000 Hz` and low volume -> high volume as light goes `0% -> 100%`.
+- Map illuminance to a tone, or use `--color-aware` for chromaticity as pitch and illuminance as volume. Choose individual measurements with `--pitch` and `--volume`.
+- The default tone rises from 500 Hz to 5000 Hz over 0–20,000 lux on a logarithmic scale.
 - Args: `--rate`, `--low-hz`, `--high-hz`, `--low-volume`, `--high-volume`, `--json`.
-- Notes: requires root; when run from a terminal it auto-prompts via `sudo`.
 
 ### `lid-angle`
 
@@ -148,9 +160,105 @@ gyroscope | tee >(speaker) | visualizer
 
 - Purpose: read fused orientation (accel+gyro, Mahony AHRS) and emit tone mapped from the selected orientation axis.
 - Default mapping: `500 Hz -> 5000 Hz` and low volume -> high volume as selected axis angle maps to `0..360`.
-- Args: `--rate`, `--low-hz`, `--high-hz`, `--low-volume`, `--high-volume`, `--json`, `--axis roll|pitch|yaw`, `--decimate`.
+- Args: `--rate`, `--low-hz`, `--high-hz`, `--low-volume`, `--high-volume`, `--json`, `--pitch roll|pitch|yaw`, `--volume roll|pitch|yaw`, `--decimate`.
 - Notes: requires root; when run from a terminal it auto-prompts via `sudo`.
   - `roll`/`pitch` are absolute to gravity; `yaw` is relative and can drift without magnetometer.
+
+### `airpods-accelerometer`
+
+Turn head acceleration into a tone with motion-capable AirPods.
+
+```bash
+airpods-accelerometer --pitch y | visualizer
+```
+
+### `airpods-gyroscope`
+
+Turn head rotation speed into a tone with motion-capable AirPods.
+
+```bash
+airpods-gyroscope --pitch z | speaker
+```
+
+### `camera-motion`
+
+Turn movement between camera frames into a tone.
+
+```bash
+camera-motion | screen-color
+```
+
+### `latency-bandwidth`
+
+Hear network latency as pitch and interface traffic as volume. Faster replies raise the pitch; more traffic raises the volume.
+
+```bash
+latency-bandwidth | visualizer
+```
+
+### `lid-magnetic-flux`
+
+Read the raw magnetic flux value from the lid sensor.
+
+```bash
+lid-magnetic-flux --json
+```
+
+### `magnetometer`
+
+Read a three-axis HID magnetic field sensor.
+
+```bash
+magnetometer --json
+```
+
+### `power-sensor`
+
+Turn system or GPU power consumption into a tone.
+
+```bash
+power-sensor --source gpu | visualizer
+```
+
+### `sine`
+
+Generate a mono sine wave at the given frequency.
+
+```bash
+sine 440 | speaker
+```
+
+### `temp-sensor`
+
+Turn a temperature reading into a tone. List available sensors with `--list`.
+
+```bash
+temp-sensor | visualizer
+```
+
+### `trackpad-force`
+
+Play a tone with Force Touch pressure.
+
+```bash
+trackpad-force | speaker
+```
+
+### `trackpad-xy`
+
+Play one tone per touch. X controls pitch and Y controls volume.
+
+```bash
+trackpad-xy --low-hz 110 --high-hz 880 | speaker
+```
+
+### `wifi-signal`
+
+Turn Wi-Fi signal strength and noise into a tone. Select either metric for pitch or volume with `--pitch` and `--volume`.
+
+```bash
+wifi-signal --pitch rssi --volume noise | speaker
+```
 
 ### `microphone`
 
@@ -195,6 +303,22 @@ gyroscope | tee >(speaker) | visualizer
 - Args: `--interval`, `--window-seconds`, `--emit-final`, `--chunk-bytes`, `--raw-input --rate`.
 
 ---
+
+### `magsafe-led`
+
+Blink the MagSafe connector LED from a mono signal.
+
+```bash
+metronome 120 | magsafe-led
+```
+
+### `screen-color`
+
+Show pitch as hue and signal level as brightness in a window.
+
+```bash
+microphone | screen-color
+```
 
 ### `speaker`
 
@@ -267,7 +391,7 @@ lid-angle --json
 Gyroscope fused orientation as JSONL:
 
 ```bash
-gyroscope --axis roll --json
+gyroscope --pitch roll --volume yaw --json
 ```
 
 Music-reactive keyboard + speakers:
@@ -376,7 +500,7 @@ accelerometer \
 ## Notes
 
 - `accelerometer` requires root (AppleSPU HID access) and will auto-reexec through `sudo` by default.
-- `ambient-light`, `lid-angle`, and `gyroscope` do the same for AppleSPU HID access.
+- `lid-angle` and `gyroscope` do the same for AppleSPU HID access.
 - Set `MSIG_AUTO_SUDO=0` to disable auto-reexec and only print rerun guidance on stderr.
 - `microphone`/`speaker` depend on `sounddevice` + PortAudio runtime.
 - `trackpad-vibration` uses private MultitouchSupport APIs via Python `ctypes`; the upstream API implementation is credited in `lib/NOSPEAKER_LICENSE`.

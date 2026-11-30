@@ -20,7 +20,7 @@ for _p in reversed((LIB_ROOT, REPO_ROOT)):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from lib.bootstrap import finite_float, maybe_reexec_venv, require_root
+from lib.bootstrap import maybe_reexec_venv
 
 maybe_reexec_venv(__file__)
 
@@ -86,24 +86,22 @@ def parse_args() -> argparse.Namespace:
         allow_abbrev=False,
         description="Read Apple SPU accelerometer and write MSIG1 float32 mono to stdout."
     )
-    parser.add_argument(
-        "--rate",
-        type=finite_float,
-        default=800.0,
-        help="Target output sample rate in Hz (0 < rate <= 800).",
-    )
-    parser.add_argument(
-        "--axis",
-        choices=("x", "y", "z", "mag"),
-        default="mag",
-        help="Axis to output as mono signal (default: mag).",
-    )
-    parser.add_argument(
-        "--raw-output",
-        action="store_true",
-        help="Emit raw float32 payload without MSIG1 header.",
-    )
-    return parser.parse_args()
+    from lib.sensor_tone import add_tone_output_args
+
+    axes = ("x", "y", "z", "mag")
+    parser.add_argument("--axis", choices=axes, help="Stream the measured waveform (default: mag).")
+    for control in ("pitch", "volume"):
+        parser.add_argument(f"--{control}", choices=axes, help=f"Generate a tone with {control} controlled by this axis.")
+    add_tone_output_args(parser, rate_help="Sample rate in Hz (default: 800 for the waveform, 24000 for tones).")
+    # Tone-range options also opt into synthesis when both controls use magnitude.
+    defaults = {name: parser.get_default(name) for name in ("low_hz", "high_hz", "low_volume", "high_volume")}
+    parser.set_defaults(rate=None, **dict.fromkeys(defaults))
+    args = parser.parse_args()
+    args.tone_mode = bool(args.pitch or args.volume or args.json or any(getattr(args, name) is not None for name in defaults))
+    for name, default in defaults.items():
+        if getattr(args, name) is None:
+            setattr(args, name, default)
+    return args
 
 
 def extract_axis(samples: list[tuple[float, float, float]], axis: str) -> list[float]:
@@ -142,16 +140,36 @@ def main() -> int:
         _debug(f"sys.stdout.fileno unavailable: {exc}")
     args = parse_args()
     _debug("parsed args")
-    if args.rate <= 0 or args.rate > NATIVE_RATE_HZ:
-        raise SystemExit("--rate must satisfy: 0 < rate <= 800")
+    from lib.sensor_tone import require_root
 
-    require_root(
-        __file__,
-        sudo_calls=(
-            ("IOKit", "IORegistryEntrySetCFProperty"),
-            ("IOKit", "IOHIDDeviceOpen"),
-        ),
-    )
+    if args.axis and args.tone_mode:
+        raise SystemExit("--axis selects a waveform; use --pitch and --volume to select tone axes")
+    if args.rate is None:
+        args.rate = 24000.0 if args.tone_mode else NATIVE_RATE_HZ
+    if not args.tone_mode and not 0 < args.rate <= NATIVE_RATE_HZ:
+        raise SystemExit("waveform --rate must satisfy: 0 < rate <= 800")
+    if args.tone_mode:
+        from lib.sensor_tone import SPUReportStream, run_sensor_source, tone_config_from_args
+        from lib.spu_sensor import ACCEL_SCALE, IMU_DATA_OFF, IMU_REPORT_LEN, PAGE_VENDOR, USAGE_ACCEL
+        from lib.vector_sensor import vector_frame
+
+        tone = tone_config_from_args(args)
+
+        def parse_report(ts, report):
+            if len(report) == IMU_REPORT_LEN:
+                xyz = [raw / ACCEL_SCALE for raw in struct.unpack_from("<iii", report, IMU_DATA_OFF)]
+                return vector_frame(args.pitch or "mag", args.volume or "mag", xyz, "g", 2.0)
+
+        require_root(__file__)
+        try:
+            stream = SPUReportStream(usage_page=PAGE_VENDOR, usage=USAGE_ACCEL)
+            return run_sensor_source(sensor_name="accelerometer", stream=stream, parse_report=parse_report,
+                                     tone=tone, json_mode=args.json, raw=args.raw_output)
+        except (OSError, RuntimeError) as exc:
+            print(f"accelerometer: {exc}", file=sys.stderr)
+            return 1
+
+    require_root(__file__)
     _debug("root ok")
 
     # Emit stream metadata before lower-level sensor setup so downstream

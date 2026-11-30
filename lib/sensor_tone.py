@@ -56,12 +56,14 @@ class ToneConfig:
 class SensorFrame:
     level: float
     values: dict[str, float | int | str]
+    volume_level: float | None = None
 
 
 def add_tone_output_args(
     parser: argparse.ArgumentParser,
     *,
     default_rate: float = 24_000.0,
+    rate_help: str | None = None,
     default_low_hz: float = 500.0,
     default_high_hz: float = 5_000.0,
     default_quiet: float = 0.02,
@@ -71,7 +73,7 @@ def add_tone_output_args(
         "--rate",
         type=finite_float,
         default=default_rate,
-        help=f"Output sample rate in Hz (default: {default_rate:g}).",
+        help=rate_help or f"Output sample rate in Hz (default: {default_rate:g}).",
     )
     parser.add_argument(
         "--low-hz",
@@ -428,6 +430,7 @@ def run_sensor_source(
 
     mapper = ToneMapper(tone)
     level = clamp01(initial_level)
+    volume_level = None
 
     try:
         if json_mode:
@@ -438,7 +441,7 @@ def run_sensor_source(
                     if frame is None:
                         continue
                     level = clamp01(frame.level)
-                    freq_hz, amp = mapper.map(level)
+                    freq_hz, amp = mapper.map(level, frame.volume_level)
                     payload: dict[str, float | int | str] = {
                         "sensor": sensor_name,
                         "time": ts,
@@ -463,8 +466,9 @@ def run_sensor_source(
                 if frame is None:
                     continue
                 level = clamp01(frame.level)
+                volume_level = frame.volume_level
 
-            writer.write(synth.render(level=level, frames=chunk_frames))
+            writer.write(synth.render_tone(*mapper.map(level, volume_level), frames=chunk_frames))
             writer.flush()
             # A fast downstream reader must not accelerate the sensor clock.
             next_chunk = max(next_chunk + chunk_frames / tone.sample_rate, time.monotonic())
