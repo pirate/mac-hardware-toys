@@ -8,7 +8,7 @@
 <circle cx="44" cy="63" r="1.8" fill="#f5f5f0"/>
 <circle cx="51" cy="62" r="1.8" fill="#f5f5f0"/>
 <circle cx="58" cy="61" r="1.8" fill="#f5f5f0"/>
-<path d="M38 22q23-22 48-3m-40 10q17-15 32-2m-24 10q8-8 15-1" fill="none" stroke="#f5f5f0" stroke-width="3"/>
-<circle cx="62" cy="39" r="2.4" fill="#f5f5f0"/>
+<path data-part="waves" d="M38 22q23-22 48-3m-40 10q17-15 32-2m-24 10q8-8 15-1" fill="none" stroke="#f5f5f0" stroke-width="3"/>
+<circle data-part="radio" cx="62" cy="39" r="2.4" fill="#f5f5f0"/>
 </g>
 </svg>

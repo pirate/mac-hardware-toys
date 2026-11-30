@@ -26,7 +26,13 @@
 .pb-presets label { display: flex; align-items: center; gap: .8rem; font-size: .8rem; color: #aaa; }
 .pb-presets select { padding: .36rem 1.5rem .36rem .55rem; background-position: right .5rem center; color: #eee; border: 1px solid #515151; }
 .pb-rack { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: var(--pb-gap); margin-bottom: 2.5rem; }
-.pb-column { border: 0; min-width: 0; margin: 0; padding: 0; }
+.pb-column { align-self: start; border: 0; min-width: 0; margin: 0; padding: 0; }
+/* Shorter columns travel with the lower sensors; tall columns scroll far enough
+   to expose their last socket underneath the pinned visualization. */
+.pb-column ~ .pb-column {
+  position: sticky;
+  top: min(calc(var(--surface-height) + 96px), calc(100dvh - var(--column-height, 100dvh) - .5rem));
+}
 .pb-column legend { padding: 0; margin: .55rem 0 .8rem; font-size: .79rem; letter-spacing: .1em; text-transform: uppercase; }
 .pb-module { position: relative; min-width: 0; margin-bottom: .4rem; border: 1px solid #474745; background: #101010; }
 .pb-module:has(.pb-radio:checked) { border-color: #fff; background: #202020; }
@@ -128,3 +134,16 @@
   .pb-mappings label { display:grid; grid-template-columns:3.9em minmax(0,1fr); gap:.25rem; font-size:.63rem; }
   .pb-mappings select { min-width:0; width:100%; text-overflow:ellipsis; }
 }
+.pb-demo:not([hidden]) { display:grid; gap:.3rem .6rem; margin:.4rem .6rem .55rem; border-top:1px solid #555; padding-top:.35rem; }
+.pb-demo label { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.1rem .25rem; align-items:center; color:#eee; font-size:.7rem; }
+.pb-demo output { color:#c0c0bc; font-variant-numeric:tabular-nums; }
+.pb-demo input[type=range] { grid-column:1/-1; width:100%; margin:0; height:1.2rem; accent-color:#ddd; }
+.pb-demo button { justify-self:start; padding:.2rem .5rem; font-size:.7rem; }
+@media(max-width:760px) {
+  .pb-demo:not([hidden]) { margin:.25rem; }
+  .pb-demo label { grid-template-columns:1fr; font-size:.64rem; }
+}
+.pb-demo small { color:#d6d6d0; font-size:.67rem; }
+.pb-art.interactive { position:relative; touch-action:none; cursor:crosshair; }
+.pb-demo-art { display:block; pointer-events:none; position:absolute; inset:0; width:100%; height:100%; opacity:0; }
+.pb-demo-art.ready { opacity:1; }

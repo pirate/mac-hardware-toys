@@ -23,7 +23,7 @@
 <g transform="rotate(48 63 60)">
 <path d="M63 29v4" fill="none" stroke="#a5a5a0" stroke-width="1.8"/>
 </g>
-<path d="m61 47 19-18-13 22z" fill="#f5f5f0" stroke="none" stroke-width="0"/>
+<path data-part="needle" d="m61 47 19-18-13 22z" fill="#f5f5f0" stroke="none" stroke-width="0"/>
 <circle cx="64" cy="48" r="3.6" fill="#f5f5f0"/>
 <path d="M39 60v7h-8q-6 0-11 6m68-13v7h8q7 0 12 6" fill="none" stroke="#f5f5f0" stroke-width="2.7"/>
 <path d="m55 61 3 8 4-6 4 6 3-8" fill="none" stroke="#f5f5f0" stroke-width="1.7"/>

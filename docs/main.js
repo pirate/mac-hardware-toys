@@ -1,6 +1,7 @@
 import { drawWave } from './wave.js';
 import { createOutputDriver, drawHardware, drawVisualizer } from './hardware.js';
 import { hardwareSources } from './sensors.js';
+import { createDemo, mountDemoArt } from './demos.js';
 import { initInput } from './input.js';
 import { initPatch } from './patch.js';
 
@@ -25,9 +26,11 @@ function gestureHints() {
   let instructions = hints[patch.source] || [];
   if (patch.source==='trackpad-xy') {
     const axis = (name,dflt) => patch.sourceArgs?.match(new RegExp('--'+name+' (x|y)'))?.[1] || dflt;
-    instructions = [(axis('pitch','x')==='x'?'↔':'↕')+' Pitch',(axis('volume','y')==='x'?'↔':'↕')+' Volume'];
+    if (patch.axisMix) instructions = [(axis('pitch','x')==='x'?'↔':'↕')+' Pitch 1','↔ Pitch 2'];
+    else instructions = [(axis('pitch','x')==='x'?'↔':'↕')+' Pitch',(axis('volume','y')==='x'?'↔':'↕')+' Volume'];
   }
-  if (state.micEnabled) instructions = ['Play into your microphone'];
+  if (state.demoEnabled) instructions = ['Adjust the '+patch.source+' controls'];
+  else if (state.micEnabled) instructions = ['Play into your microphone'];
   else if (patch.source === 'trackpad-force') instructions = hints['trackpad-force'];
   else if (state.sensorEnabled) instructions = [patch.source === 'ambient-light' ? 'Vary the light' :
     patch.source === 'camera-motion' ? 'Move in view of the camera' : patch.source === 'latency-bandwidth' ? 'HTTP latency · download rate' : 'Move your device'];
@@ -47,7 +50,11 @@ function gestureHints() {
 
 const segments = Array.from({length:13}, () => el('meter').appendChild(document.createElement('i')));
 const sensors = new Map();
-let pendingSource = null;
+let pendingSource = null, demoSource = '', demoArt=null;
+function stopDemo() {
+  if (!demoSource) return;
+  demoArt?.close(); demoArt=null; demoSource=''; input.setDemo(null);
+}
 const input = initInput(surface, next => {
   state = next;
   played ||= next.active;
@@ -116,9 +123,14 @@ document.addEventListener('click', event => {
 el('haptics').addEventListener('click', toggleHaptics);
 function sensorControls() {
   for (const [name, control] of sensors) {
-    const {button, output, link, card} = control;
+    const {button, output, link, card, demoButton, panel} = control;
     const selected = patch.source === name;
     const available = input.sensorAvailable(name, selected ? patch.sourceArgs : card.dataset.arguments);
+    const demoOn = demoSource === name;
+    const demoLabel=demoOn ? 'Stop demo' : 'Simulate';
+    if (demoButton.textContent!==demoLabel) demoButton.textContent=demoLabel;
+    demoButton.setAttribute('aria-expanded',String(demoOn));
+    panel.hidden = !demoOn;
     button.hidden = !available;
     link.hidden = available && !control.error && !(selected && state.sensorError);
     const on = selected && (name === 'microphone' ? state.micEnabled : state.sensorEnabled);
@@ -133,7 +145,7 @@ function sensorControls() {
       top.hidden = !available; top.textContent = text; top.disabled = waiting;
       top.setAttribute('aria-pressed', String(Boolean(on)));
       const reading = name === 'microphone' ? 'Live mic' : state.sensorReading;
-      const status = on ? reading : control.error || (name === 'microphone' ? '' : state.sensorError) || '';
+      const status = demoOn ? '' : on ? reading : control.error || (name === 'microphone' ? '' : state.sensorError) || '';
       if (output.textContent !== status) output.textContent = status;
     } else {
       control.error = '';
@@ -143,7 +155,8 @@ function sensorControls() {
   el('source-connect').hidden = !sensors.has(patch.source) || !input.sensorAvailable(patch.source,patch.sourceArgs);
   let origin = state.kind === 'Idle' ? 'PREVIEW' : state.kind.toUpperCase();
   if (hardwareSources.has(patch.source)) {
-    if (state.sensorEnabled || state.micEnabled) origin = 'LIVE';
+    if (demoSource === patch.source) origin='DEMO';
+    else if (state.sensorEnabled || state.micEnabled) origin = 'LIVE';
     else if (pendingSource === patch.source) origin = 'CONNECTING';
     else if (state.sensorError || sensors.get(patch.source)?.error) origin = 'NO SIGNAL';
     else if (patch.source === 'trackpad-force') origin = 'AWAITING FORCE';
@@ -155,6 +168,7 @@ async function connectSource(name) {
   const {radio, output} = sensors.get(name);
   if (!radio.checked) radio.click();
   if (!input.sensorAvailable(name,patch.sourceArgs)) return;
+  stopDemo();
   const enable = !(name === 'microphone' ? state.micEnabled : state.sensorEnabled);
   const request = Symbol(name);
   sensors.get(name).request = request;
@@ -176,6 +190,7 @@ async function connectSource(name) {
 el('source-connect').addEventListener('click', () => connectSource(patch.source));
 
 const updatePatch = initPatch(el('patch'), next => {
+  if (patch && next.source !== patch.source) stopDemo();
   if (patch && (next.source !== patch.source || next.sourceArgs !== patch.sourceArgs)) {
     pendingSource = null;
     state = {...state, sensorEnabled:false, micEnabled:false, sensorReading:'', sensorError:''};
@@ -237,8 +252,46 @@ for (const card of el('patch').querySelector('.pb-column').querySelectorAll('.pb
   const button = document.createElement('button');
   const output = document.createElement('output');
   output.setAttribute('aria-live', 'off');
-  sensors.set(name, {button, output, link, card, radio:card.querySelector('input')});
-  row.append(button, output, link); card.append(row);
+  const radio = card.querySelector('input');
+  const panel = document.createElement('div');
+  panel.className = 'pb-demo'; panel.id = name+'-demo'; panel.hidden = true;
+  const demoButton = document.createElement('button');
+  demoButton.type='button'; demoButton.textContent='Simulate';
+  demoButton.setAttribute('aria-controls',panel.id);
+  sensors.set(name, {button, output, link, card, radio, demoButton, panel});
+  row.append(button, demoButton, output, link); card.append(row,panel);
+  demoButton.addEventListener('click', () => {
+    if (!radio.checked) radio.click();
+    if (demoSource === name) {
+      stopDemo();sensorControls();return;
+    }
+    const model=createDemo(name);
+    if (!model) return;
+    const sliders=new Map();
+    const labels=model.controls.map(c=>{
+      const label=document.createElement('label'), text=document.createElement('span'), slider=document.createElement('input');
+      const reading=document.createElement('output');
+      text.textContent=c.label; slider.type='range'; slider.min=c.min;slider.max=c.max;slider.step=c.step;slider.value=model.value[c.key];
+      slider.setAttribute('aria-label',name+' '+c.label);
+      const update = () => {
+        model.value[c.key]=Number(slider.value);
+        reading.textContent=slider.value+(c.unit ? ' '+c.unit : '');
+        slider.setAttribute('aria-valuetext',reading.textContent);
+      };
+      slider.addEventListener('input', update);sliders.set(c.key,slider);update();
+      label.append(text,reading,slider);return label;
+    });
+    panel.replaceChildren(...labels);
+    if (model.action) {
+      const trigger=document.createElement('button');trigger.type='button';trigger.textContent=model.action;
+      trigger.addEventListener('click',model.trigger);panel.append(trigger);
+    }
+    demoArt=mountDemoArt(name,model,card.querySelector('.pb-face'),sliders);
+    if (demoArt.hint) {
+      const hint=document.createElement('small');hint.textContent=demoArt.hint;panel.prepend(hint);
+    }
+    demoSource=name;input.setDemo(model);showNotice();sensorControls();
+  });
   button.addEventListener('click', () => connectSource(name));
 }
 sensorControls();
@@ -283,7 +336,10 @@ function frame(ms) {
       if (patch.output === 'visualizer') drawVisualizer(el('wave'), rendered, patch, time);
       else drawWave(el('wave'), rendered, time);
     }
-    if (visible.has('patch')) updatePatch(rendered,time);
+    if (visible.has('patch')) {
+      updatePatch(rendered,time);
+      if (state.demoEnabled) demoArt?.draw(time,state);
+    }
     drawNeeded=false;last=ms;
   }
   raf=requestAnimationFrame(frame);

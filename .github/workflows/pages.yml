@@ -25,7 +25,7 @@ jobs:
         run: |
           mkdir site
           cp -r docs/fonts docs/icons docs/mark.svg site/
-          npx --yes esbuild@0.28.2 docs/main.js --bundle --format=iife --target=es2022 --minify --outfile="$RUNNER_TEMP/playground.js"
+          npx --yes esbuild@0.28.2 docs/main.js --bundle --format=iife --log-override:empty-import-meta=error --target=es2022 --minify --outfile="$RUNNER_TEMP/playground.js"
           python3 - <<'PY'
           import os
           from pathlib import Path

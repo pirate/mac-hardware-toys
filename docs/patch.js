@@ -9,6 +9,7 @@ const presets = [
   ['Caps Lock pulse', 'metronome', '', 'capslock-light'],
   ['Camera motion → color', 'camera-motion', '', 'screen-color'],
   ['Trackpad force → haptics', 'trackpad-force', '', 'trackpad-vibration'],
+  ['Trackpad X + Y', 'trackpad-xy', 'mix', 'speaker', 'xy'],
 ];
 const signals = {
   'trackpad-xy': 'Position → tones', microphone: 'Air pressure', accelerometer: 'Acceleration',
@@ -42,6 +43,7 @@ function mappingDefault(name, channel, args, mappings) {
   return 'mag';
 }
 function argumentLabel(name,value) {
+  if (name === 'mix' && value.includes('<(trackpad-xy')) return '+ trackpad X';
   if (!value) return name ? 'Default' : 'Direct';
   if (name === 'sine') return value + ' Hz';
   if (name === 'metronome' && !value.startsWith('--')) return value + ' BPM';
@@ -179,10 +181,22 @@ export function initPatch(container, onChange, input) {
     const route = selected();
     activeRoute = route;
     const [source, transform, output] = route.map(widget => widget.name);
+    if (source !== 'trackpad-xy' && transform === 'mix' && route[1].args.value.includes('<(trackpad-xy')) {
+      route[1].args.selectedIndex = 0;
+    }
     for (const widget of route) widget.card.dataset.arguments = [widget.args.value,...widget.mappings
       .filter(select => select.value).map(select => '--'+select.dataset.channel+' '+(select.value.includes(' ') ? `'${select.value}'` : select.value))].filter(Boolean).join(' ');
-    const command = route.filter(widget => widget.name)
-      .map(({name, card}) => [name, card.dataset.arguments].filter(Boolean).join(' ')).join(' | ');
+    const axisMix = source === 'trackpad-xy' && transform === 'mix' && route[1].args.value.includes('<(trackpad-xy');
+    const stages = route.filter(widget => widget.name)
+      .map(({name, card}) => [name, card.dataset.arguments].filter(Boolean).join(' '));
+    let command = stages.join(' | ');
+    if (axisMix) {
+      // Both readers observe the same contacts with their own mapping. Use two
+      // process substitutions so the copied command mirrors both patch inputs.
+      const primary = [source,...route[0].mappings.filter(select => select.value)
+        .map(select => '--'+select.dataset.channel+'='+select.value),route[0].args.value].filter(Boolean).join(' ');
+      command = 'mix <('+primary+') '+route[1].args.value.slice(2)+' | '+stages.at(-1);
+    }
     code.textContent = command;
     for (const pad of columns[0].filter(widget => ['trackpad-xy','trackpad-force'].includes(widget.name))) {
       pad.face.dataset.inputActive = String(pad.radio.checked);
@@ -203,7 +217,13 @@ export function initPatch(container, onChange, input) {
     const caption = route[0].face.querySelector('.pb-caption');
     caption.textContent = source === 'ambient-light' && sourceArgs.includes('--color-aware') ? 'Optical color channels' :
       source === 'ambient-light' && /^--channel [xyz]$/.test(sourceArgs) ? 'CIE ' + sourceArgs.at(-1).toUpperCase() : signals[source];
-    onChange?.({index, command, source, sourceArgs, transform, output});
+    onChange?.({index, command, source, sourceArgs, transform, output, axisMix});
+  }
+  function setSplitPad(pad) {
+    pad.radio.checked = true;
+    pad.args.value = '--low-hz 110 --high-hz 880';
+    pad.mappings[0].value = 'y';
+    pad.mappings[1].value = 'x';
   }
   function loadPreset(n) {
     if (origin) unplug();
@@ -214,6 +234,11 @@ export function initPatch(container, onChange, input) {
       widget.args.selectedIndex = 0;
       widget.mappings.forEach(select => { select.selectedIndex = 0; });
     });
+    if (presets[n][4] === 'xy') {
+      const [pad,mix] = selected();
+      setSplitPad(pad);
+      mix.args.value = [...mix.args.options].find(option => option.value.includes('<(trackpad-xy')).value;
+    }
     presetSelect.value = String(n);
     emit();
   }
@@ -242,6 +267,10 @@ export function initPatch(container, onChange, input) {
     }
     radio.addEventListener('change', activate);
     args.addEventListener('change', () => {
+      if (name === 'mix' && args.value.includes('<(trackpad-xy')) {
+        const pad = columns[0].find(widget => widget.name === 'trackpad-xy');
+        if (!pad.radio.checked || !pad.mappings.some(select => select.value)) setSplitPad(pad);
+      }
       if (name==='accelerometer' && args.value.startsWith('--axis')) mappings.forEach(select => {select.value='';});
       activate();
     });
@@ -352,6 +381,9 @@ export function initPatch(container, onChange, input) {
   let resizeFrame = 0;
   function sizeCanvases() {
     resizeFrame = 0;
+    for (const column of rack.querySelectorAll('.pb-column ~ .pb-column')) {
+      column.style.setProperty('--column-height', column.offsetHeight + 'px');
+    }
     const scale = Math.min(window.devicePixelRatio || 1, 2);
     for (const panel of widgets) {
       const {canvas} = panel;
@@ -375,6 +407,12 @@ export function initPatch(container, onChange, input) {
   const resize = new ResizeObserver(() => {
     if (!resizeFrame) resizeFrame = requestAnimationFrame(sizeCanvases);
   });
+  // Sticky cards move relative to the rack as the page scrolls. Their sockets
+  // must remain connected even when no sensor is currently producing samples.
+  let wireFrame = 0;
+  window.addEventListener('scroll', () => {
+    if (!wireFrame) wireFrame = requestAnimationFrame(() => { wireFrame = 0; connect(); });
+  }, {passive:true});
   resize.observe(rack);
   for (const {card} of widgets) resize.observe(card);
   loadPreset(0);
@@ -539,8 +577,11 @@ function drawSignal(panel, state, time) {
   const pitch = rms > .0001 && hz ? Math.round(hz) + ' Hz' : '— Hz';
   const decibels = rms > .0001 ? Math.round(20 * Math.log10(rms)) + ' dBFS' : '−∞ dBFS';
   let reading = pitch + ' · ' + decibels;
+  if (stage === 1 && name === 'mix' && state.mixPitches?.length) {
+    reading = state.mixPitches.map(hz => Math.round(hz)).join(' + ')+' Hz · '+decibels;
+  }
   if (stage === 1 && name === 'heartbeat') reading = (state.bpm ? Math.round(state.bpm) : '—') + ' BPM · ' + decibels;
-  if (before && state.sensorEnabled && state.sensorReading) reading = state.sensorReading;
+  if (before && (state.sensorEnabled || state.demoEnabled) && state.sensorReading) reading = (state.demoEnabled ? 'Demo · ' : '') + state.sensorReading;
   if (stage === 2 && state.outputResponse?.readout) reading = state.outputResponse.readout;
   if (readout.textContent !== reading) readout.textContent = reading;
   if (stage === 2 && state.outputResponse) {

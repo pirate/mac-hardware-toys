@@ -14,7 +14,7 @@
 <path d="M31 42h6m55 0h6" fill="none" stroke="#a5a5a0" stroke-width="2.8"/>
 <path d="M31 51h6m55 0h6" fill="none" stroke="#a5a5a0" stroke-width="2.8"/>
 <path d="M31 60h6m55 0h6" fill="none" stroke="#a5a5a0" stroke-width="2.8"/>
-<rect x="55" y="29" width="21" height="23" rx="2" fill="#f5f5f0" stroke="none" stroke-width="0"/>
+<rect data-part="mass" x="55" y="29" width="21" height="23" rx="2" fill="#f5f5f0" stroke="none" stroke-width="0"/>
 <path d="m38 41h3l2-5 3 10 3-10 3 9 3-4m22 0h3l2-5 3 10 3-10 2 5h2" fill="none" stroke="#f5f5f0" stroke-width="1.6"/>
 <path d="m64 18-3 3 7 2-7 2 4 3m0 25-4 2 7 2-7 2 4 3" fill="none" stroke="#a5a5a0" stroke-width="1.5"/>
 <path d="M9 41h15m-5-5 6 5-6 5m84-5h15m-5-5 6 5-6 5" fill="none" stroke="#f5f5f0" stroke-width="2.8"/>

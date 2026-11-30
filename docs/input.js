@@ -27,18 +27,25 @@ function patchOptions(command) {
     return i >= 0 && Number.isFinite(Number(tokens[i + offset])) ? Number(tokens[i + offset]) : fallback;
   };
   const root = String(flag('--root', 'C'));
-  const [sourceCommand] = command.split('|');
+  const paired = command.match(/^mix <\((trackpad-xy\b[^)]*)\) <\((trackpad-xy\b[^)]*)\)/);
+  const sourceCommand = paired?.[1] ?? command.split('|')[0];
   const mixInput = command.match(/<\((sine|metronome)\s+([\d.]+)\)/);
   const inputArgs = sourceCommand.trim().split(/\s+/);
+  const sourceFlag = name => {
+    const match = sourceCommand.match(new RegExp('--'+name+"(?:=|\\s+)(?:'([^']*)'|([^\\s]+))"));
+    return match?.[1] ?? match?.[2];
+  };
   return {
-    low: +flag('--low-hz', 500), high: +flag('--high-hz', 5000),
+    low: +(sourceCommand.match(/--low-hz(?:=|\s+)([\d.]+)/)?.[1] ?? 500),
+    high: +(sourceCommand.match(/--high-hz(?:=|\s+)([\d.]+)/)?.[1] ?? 5000),
     // Output mappings use the same flags; only parse the source segment here.
-    pitch: sourceCommand.match(/--pitch(?:=|\s+)(\S+)/)?.[1], volume: sourceCommand.match(/--volume(?:=|\s+)(\S+)/)?.[1],
+    pitch: sourceFlag('pitch'), volume: sourceFlag('volume'),
     axis: flag('--axis', null), sine: arg('sine', 440),
     shift: arg('frequency-shift', 1.5), gain: arg('volume-shift', 2),
     lowCut: arg('bandpass', 100), highCut: arg('bandpass', 2000, 2),
     sourceRate: +(sourceCommand.match(/--rate(?:=|\s+)([\d.]+)/)?.[1] ?? 0),
     sineAmp: +flag('--amp', .2), sourceBeat: inputArgs[0]==='metronome' ? Number(inputArgs[1]) || 120 : 120,
+    secondPad: paired ? patchOptions(paired[2]) : null,
     mixSource: mixInput?.[1] || 'metronome', mixValue: Number(mixInput?.[2] ?? 120),
     minBpm: +flag('--min-bpm', 90), maxBpm: +flag('--max-bpm', 170),
     scale: scales[flag('--scale', 'major')] ?? scales.major,
@@ -98,7 +105,7 @@ function micMonitor(ctx, source, master) {
     analyser: monitor,
     update(enabled, transform, ratio, options) {
       const time = ctx.currentTime;
-      const amplitude = enabled ? (transform === 'volume-shift' ? options.gain : transform === 'mix' ? 0.5 : 1) : 0;
+      const amplitude = enabled ? (transform === 'volume-shift' ? options.gain : 1) : 0;
       const shifted = Math.abs(ratio - 1) > 0.002;
       const filtering = transform === 'bandpass';
       highpass.type = filtering ? 'highpass' : 'allpass';
@@ -139,7 +146,7 @@ export function initInput(surface, onChange) {
   let motion = new MotionHistory(), detector = new Beats();
   let lastTick = 0, motionBaseline = null, motionFrequency=0, nextMotionEstimate=0;
   const sourceOsc = new Oscillators(), resultOsc = new Oscillators(), sideOsc = new Oscillators();
-  let sensorRequest, reading = null, sensorError = '', preferCamera = false;
+  let sensorRequest, demo = null, reading = null, sensorError = '', preferCamera = false;
   let pressureSeen = false, webkitPressure = false;
   const forces = new Map(), fingers = new Set();
   const countOnly = () => options.pitch === 'fingers' && options.volume === 'fingers';
@@ -346,6 +353,7 @@ export function initInput(surface, onChange) {
   // Choose the producer before processing. Effects such as mix can still
   // supply a second signal when the selected hardware has no samples.
   function sourcePoints(time, now, measurement) {
+    if (demo && measurement) return [measurement];
     if (patch.source === 'trackpad-xy') {
       if (contacts.size) return [...contacts.values()];
       if (transient) {
@@ -370,7 +378,7 @@ export function initInput(surface, onChange) {
     frame = 0;
     const now = (time - started) / 1000;
     const dt = Math.max(.001, Math.min(.1, (time-lastTick)/1000)); lastTick=time;
-    const measurement = reading && sensorPoint(reading, options);
+    const measurement = demo ? demo.point(options,patch.sourceArgs ?? '',dt) : reading && sensorPoint(reading, options);
     const liveMic = patch.source === 'microphone' && !!mic;
     const points = sourcePoints(time, now, measurement);
     const acceleration = patch.source === 'accelerometer' && !options.pitch && !options.volume;
@@ -395,6 +403,7 @@ export function initInput(surface, onChange) {
         hz = options.low + point.x * (options.high-options.low);
         level = point.y * .7;
       }
+      if (demo && patch.source === 'microphone') {hz=point.hz;level=point.level;}
       if (patch.source === 'camera-motion') {
         const motion = clamp((measurement?.sample || 0)*8);
         hz = options.low + motion*(options.high-options.low); level = motion*.7;
@@ -452,18 +461,32 @@ export function initInput(surface, onChange) {
     // Heartbeat estimates BPM on a side channel; its piped samples pass
     // through unchanged. A metronome transformer waits for measured onsets.
     let sideTone;
-    if (transform==='mix') {
+    let mixPitches;
+    if (transform === 'mix' && options.secondPad) {
+      const mapping = options.secondPad;
+      const second = points.map(point => ({
+        id:'mix-xy-'+point.id, hz:mapping.low + point[mapping.pitch]*(mapping.high-mapping.low),
+        level:point[mapping.volume]*.7*(point.weight ?? 1)
+      }));
+      // Each native trackpad-xy first normalizes all of its own fingers.
+      // mix adds the two independently mapped streams at unity gain.
+      const divisor = Math.max(1,second.reduce((total,tone)=>total+tone.level,0));
+      for (const tone of second) tone.level /= divisor;
+      const side = sideOsc.render(second,now,sampleRate);
+      transformedWave = sourceWave.map((sample,i)=>sample+side[i]);
+      mixPitches = [sourceTones.at(-1)?.hz,second.at(-1)?.hz].filter(Number.isFinite);
+      tones.push(...second);
+    } else if (transform==='mix') {
       const sine=options.mixSource==='sine';
       const sideRate=sine ? 48000 : 44100;
       sampleRate=Math.max(sourceRate,sideRate);
       sideTone={id:'mix',hz:sine ? options.mixValue : 1200,
-        level:sine ? .1 : pulse(now,60/options.mixValue)*.5};
-      if (!sine) { sideTone.period=60/options.mixValue; sideTone.elapsed=now; sideTone.gain=.5; }
-      for (const t of tones) { t.level*=.5; t.gain=.5; }
+        level:sine ? .2 : pulse(now,60/options.mixValue)};
+      if (!sine) { sideTone.period=60/options.mixValue; sideTone.elapsed=now; sideTone.gain=1; }
       tones.push(sideTone);
-      const sideWave=sine ? sideOsc.render([sideTone],now,sampleRate) : clickWave(now,60/options.mixValue,1200,sampleRate,.5);
+      const sideWave=sine ? sideOsc.render([sideTone],now,sampleRate) : clickWave(now,60/options.mixValue,1200,sampleRate);
       const primary=resample(sourceWave,sourceRate,sampleRate);
-      transformedWave=primary.map((v,i)=>v*.5+sideWave[i]);
+      transformedWave=primary.map((v,i)=>v+sideWave[i]);
     }
     play(tones);
     if (liveMic && ['frequency-shift','autotune','bandpass'].includes(transform)) {
@@ -482,10 +505,10 @@ export function initInput(surface, onChange) {
     frequency=level>0.0001 ? signalHz : 0;
     const last=points.at(-1);
     onChange({ micWave:mic?.wave ?? null, sourceTones, tones, sourceWave, transformedWave, outputWave:transformedWave,
-      sourceRate, sampleRate, sourceRms, rms:level, bpm:rhythm.bpm, beat:rhythm.beat, sensorSample:measurement?.sample ?? null,
+      sourceRate, sampleRate, sourceRms, mixPitches, rms:level, bpm:rhythm.bpm, beat:rhythm.beat, sensorSample:measurement?.sample ?? null,
       sensorReading:measurement?.label ?? (patch.source==='trackpad-force' && countOnly() && fingers.size ? fingers.size+' touches' :
         patch.source==='trackpad-force' && pressureSeen ? Math.round(100*Math.max(0,...points.map(p=>p.level))) + '% pressure' : ''),
-      sensorEnabled:Boolean(measurement) || (patch.source==='trackpad-force' && (pressureSeen || Boolean(countOnly() && fingers.size))), sensorError,
+      demoModel:demo,sensorData:demo ? null : reading,demoEnabled:Boolean(demo),sensorEnabled:!demo && (Boolean(measurement) || (patch.source==='trackpad-force' && (pressureSeen || Boolean(countOnly() && fingers.size)))), sensorError,
       x:last?.x ?? .5, y:last?.y ?? .5, frequency, level:clamp(level), active:level>.0001,
       points:patch.source === 'trackpad-xy' ? points.map(({x,y})=>({x,y})) : [], kind:last?.kind ?? (sideTone ? 'Mix' : 'Idle'),
       micEnabled:mic?.stream.getAudioTracks().some(track=>track.readyState==='live') ?? false, patch:patch.index });
@@ -521,6 +544,11 @@ export function initInput(surface, onChange) {
   });
   const api = {
     bindSurface,
+    setDemo(model) {
+      stopSensor(); stopMic(); clear(); demo=model;
+      motion=new MotionHistory(); motionBaseline=null; motionFrequency=0; detector.reset();
+      wake();
+    },
     sensorAvailable(source, variant = patch.source === source ? patch.sourceArgs : '') {
       return sensorAvailable(source, variant);
     },
@@ -591,6 +619,7 @@ export function initInput(surface, onChange) {
       return true;
     },
     setPatch(next) {
+      if (next.source !== patch.source) demo=null;
       if (next.source !== 'microphone') stopMic();
       if (next.command === patch.command && next.index === patch.index) return;
       if (next.source !== patch.source || !sensorAvailable(next.source,next.sourceArgs) && sensorRequest) {

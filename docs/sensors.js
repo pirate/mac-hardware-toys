@@ -228,7 +228,7 @@ export async function connectSensor(source, camera, signal, emit, failed) {
 // so a captive portal cannot turn a login page into a bandwidth measurement.
 async function networkReadings(signal, emit, failed) {
   async function sample() {
-    const url = new URL('./fonts/BarlowCondensed-Bold.ttf', import.meta.url);
+    const url = new URL('./fonts/BarlowCondensed-Bold.ttf', document.baseURI);
     url.searchParams.set('measure', Date.now());
     const start = performance.now();
     const timeout = AbortSignal.timeout(10000);
