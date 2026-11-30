@@ -23,3 +23,8 @@
   .scope-bottom{height:26px}
   html{scroll-padding-top:calc(var(--surface-height) + 68px)}
 }
+
+#surface[data-playable=false]{touch-action:auto;cursor:default}
+.scope-bottom .source-controls,#gestures{display:flex;align-items:center;gap:10px}
+.source-controls .control{font-size:11px;min-height:24px;padding:3px 7px}
+@media(max-width:650px){.source-controls:has(.control:not([hidden])) #gestures{display:none}}

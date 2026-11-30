@@ -92,7 +92,7 @@ export function drawHardware(canvas,state,patch,time) {
   function rect(a,b,width,depth,fill,color='#999'){
     stroke([p(a,b),p(a+width,b),p(a+width,b+depth),p(a,b+depth),p(a,b)],color,.8,fill);
   }
-  const lid=patch.source==='lid-angle' ? .28+.81*(state.y??.5) : 1.02;
+  const lid=1.02;
   const screen=(a,b)=>p(a,.62+b*.24,b*lid);
   const brightness=effect==='screen-brightness' ? level : .055;
   stroke([screen(-1,0),screen(-1,1),screen(1,1),screen(1,0)],'#ddd',1.6,'#121212');

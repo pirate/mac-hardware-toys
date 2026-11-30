@@ -11,22 +11,18 @@ let patch, sound = false;
 const driver = createOutputDriver();
 let haptics = false, played = false, drawNeeded = true;
 let rackSound, rackHaptics;
+const hardwareSources = new Set(['microphone', 'accelerometer', 'gyroscope', 'ambient-light', 'lid-angle']);
 const hints = {
   'trackpad-xy': ['↔ Pitch', '↕ Volume'],
-  microphone: ['Drag to play a tone'],
-  accelerometer: ['Drag or tap to shake'],
-  gyroscope: ['Drag to rotate'],
-  'ambient-light': ['↕ Light level'],
-  'lid-angle': ['↕ Lid angle'],
   sine: ['Set frequency on the sine module'],
   metronome: ['Set tempo on the metronome module'],
 };
 function gestureHints() {
-  const live = state.sensorEnabled || state.micEnabled;
-  let instructions = hints[patch.source];
+  let instructions = hints[patch.source] || [];
   if (state.micEnabled) instructions = ['Play into your microphone'];
   else if (state.sensorEnabled) instructions = [patch.source === 'ambient-light' ? 'Vary the light' : 'Move your device'];
-  const keyHint = !live && !['sine', 'metronome'].includes(patch.source);
+  else if (hardwareSources.has(patch.source) && !input.sensorAvailable(patch.source)) instructions = ['Use ' + patch.source + ' on macOS'];
+  const keyHint = patch.source === 'trackpad-xy';
   const container = el('gestures');
   const signature = instructions.join(' ') + keyHint;
   if (container.dataset.hint === signature) return;
@@ -43,8 +39,6 @@ let pendingSource = null;
 const input = initInput(surface, next => {
   state = next;
   played ||= next.active;
-  const origin = next.sensorEnabled || next.micEnabled ? 'LIVE' : next.kind === 'Idle' ? 'PREVIEW' : next.kind.toUpperCase();
-  if (el('signal-origin').textContent !== origin) el('signal-origin').textContent = origin;
   if (patch) { sensorControls(); gestureHints(); }
   drawNeeded = true;
   el('freq').textContent = next.rms > 0.0001 && next.frequency > 0 ? Math.round(next.frequency) + ' Hz' : '— Hz';
@@ -106,6 +100,14 @@ function sensorControls() {
     }
   }
   el('source-connect').hidden = !sensors.has(patch.source);
+  let origin = state.kind === 'Idle' ? 'PREVIEW' : state.kind.toUpperCase();
+  if (hardwareSources.has(patch.source)) {
+    if (state.sensorEnabled || state.micEnabled) origin = 'LIVE';
+    else if (pendingSource === patch.source) origin = 'CONNECTING';
+    else if (state.sensorError || sensors.get(patch.source)?.error) origin = 'NO SIGNAL';
+    else origin = input.sensorAvailable(patch.source) ? 'DISCONNECTED' : 'UNAVAILABLE';
+  }
+  if (el('signal-origin').textContent !== origin) el('signal-origin').textContent = origin;
 }
 async function connectSource(name) {
   const {radio, output} = sensors.get(name);
@@ -139,6 +141,10 @@ const updatePatch = initPatch(el('patch'), next => {
     driver.stop(); haptics = false;
   }
   patch = next;
+  const playable = patch.source === 'trackpad-xy';
+  surface.dataset.playable = String(playable);
+  surface.tabIndex = playable ? 0 : -1;
+  surface.setAttribute('aria-label', playable ? 'Play trackpad-xy with pointer, touch, or keys A to K' : patch.source + ' signal');
   el('scope-route').textContent = [patch.source, patch.transform, patch.output].filter(Boolean).join(' → ');
   // Establish the new route before a gesture on its output can enable vibration.
   driver.update(state, patch, performance.now()/1000);
@@ -170,7 +176,16 @@ audioControls();
 // an explicit gesture on the device the visitor intends to use.
 for (const card of el('patch').querySelector('.pb-column').querySelectorAll('.pb-module')) {
   const name = card.dataset.tool;
-  if (name !== 'microphone' && !input.sensorAvailable(name)) continue;
+  if (!hardwareSources.has(name)) continue;
+  if (!input.sensorAvailable(name)) {
+    const link = document.createElement('a');
+    link.href = 'https://github.com/pirate/mac-hardware-toys#' + name;
+    link.textContent = 'macOS CLI ↗';
+    const row = document.createElement('div');
+    row.className = 'pb-sensor';
+    row.append(link); card.append(row);
+    continue;
+  }
   const row = document.createElement('div');
   row.className = 'pb-sensor';
   const button = document.createElement('button');
@@ -209,7 +224,7 @@ function frame(ms) {
   const interval = patch.output === 'visualizer' ? 0 : 1000/30 - 1;
   if (ms - last >= interval && (drawNeeded || !reduce.matches || haptics)) {
     const outputResponse = driver.update(state, patch, ms/1000);
-    const rendered = {...state, played, outputResponse, patch:patch.index, reducedMotion:reduce.matches};
+    const rendered = {...state, played:played || patch.source !== 'trackpad-xy', outputResponse, patch:patch.index, reducedMotion:reduce.matches};
     const time = reduce.matches ? 0 : ms/1000;
     if (visible.has('surface')) {
       // Both drawings use the same frame so the hardware responds to the signal on screen.

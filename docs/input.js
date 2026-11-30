@@ -133,11 +133,10 @@ export function initInput(surface, onChange) {
   let x = 0.5, y = 0.5, frequency = 440;
   let frame = 0, alive = true;
   let audio, master, mic, micRequest = 0, soundRequest = 0, sound = false;
-  let started = performance.now(), detectorStarted = started, transient, manual;
+  let started = performance.now(), detectorStarted = started, transient;
   let motion = new MotionHistory(), detector = new Beats();
   let lastTick = 0, motionBaseline = null, motionFrequency=0, nextMotionEstimate=0;
   const sourceOsc = new Oscillators(), resultOsc = new Oscillators(), sideOsc = new Oscillators();
-  const boundSurfaces = new Map();
   let sensorRequest, reading = null, sensorError = '', preferCamera = false;
 
   function wake() {
@@ -151,34 +150,27 @@ export function initInput(surface, onChange) {
   }
 
   function input(id, position, kind, sustained, hz) {
-    const old = contacts.get(id) ?? (transient?.id === id ? transient : null);
+    // Only trackpad-xy turns gestures into samples. An unconnected physical
+    // source must stay silent even when someone plays or scrolls the rack.
+    if (patch.source !== 'trackpad-xy') return;
     x = position.x; y = position.y;
-    const dt = old ? Math.max(8, performance.now()-old.time)/1000 : .04;
-    const dx = old ? clamp((x-old.x)/dt, -1, 1) : x-.5;
-    const dy = old ? clamp((y-old.y)/dt, -1, 1) : y-.5;
-    const point = { id, x, y, kind, sustained, hz, time: performance.now(), dx, dy,
-                    tap: !old && sustained };
-    if (['lid-angle','ambient-light','gyroscope'].includes(patch.source)) manual = point;
+    const point = {id, x, y, kind, hz, time:performance.now()};
     if (sustained) { contacts.set(id, point); transient = null; }
     else transient = point;
     wake();
   }
 
   function bindSurface(element, onActivate) {
-    const previous = boundSurfaces.get(element);
-    previous?.unsub();
-    const local = new AbortController();
-    const unsub=()=>{local.abort();boundSurfaces.delete(element);};
-    boundSurfaces.set(element,{onActivate,unsub});
-    const listen=(type, f)=>element.addEventListener(type,f,{signal:local.signal});
+    const listen = (type, fn) => on(element, type, fn);
     listen('pointerdown', event => {
       if (editable(event.target) || event.button !== 0) return;
       onActivate?.();
+      if (patch.source !== 'trackpad-xy') return;
       element.setPointerCapture?.(event.pointerId);
       input(event.pointerId, coords(event, element), event.pointerType === 'touch' ? 'Touch' : 'Mouse', true);
     });
     listen('pointermove', event => {
-      if (element.dataset.inputActive === 'false' && !contacts.has(event.pointerId)) return;
+      if (patch.source !== 'trackpad-xy' || element.dataset.inputActive === 'false') return;
       if (editable(event.target) && !contacts.has(event.pointerId)) return;
       if (!contacts.has(event.pointerId) && event.pointerType === 'touch') return;
       input(event.pointerId, coords(event, element), event.pointerType === 'touch' ? 'Touch' : 'Mouse', contacts.has(event.pointerId));
@@ -187,30 +179,23 @@ export function initInput(surface, onChange) {
       listen(name, event => { contacts.delete(event.pointerId); wake(); });
     }
     listen('pointerleave', () => { if (transient?.kind === 'Mouse') transient = null; wake(); });
-    return unsub;
+    listen('wheel', event => {
+      if (patch.source !== 'trackpad-xy' || element.dataset.inputActive === 'false' || event.defaultPrevented || event.ctrlKey || editable(event.target)) return;
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1;
+      input('wheel', { x: clamp(x + event.deltaX * unit / 1100), y: clamp(y - event.deltaY * unit / 1100) }, 'Scroll', false);
+    });
   }
   bindSurface(surface);
-  on(window, 'wheel', event => {
-    if (event.defaultPrevented || event.ctrlKey || editable(event.target)) return;
-    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1;
-    input('wheel', { x: clamp(x + event.deltaX * unit / 1100), y: clamp(y - event.deltaY * unit / 1100) }, 'Scroll', false);
-  }, { passive: true });
   on(window, 'keydown', event => {
     // Leave text entry and native select/typeahead alone. Letter keys can still
     // play immediately after the visitor enables sound with a button.
     const target = event.target;
     if (target instanceof Element && (target.isContentEditable || target.closest('input:not([type="radio"]):not([type="checkbox"]), textarea, select, [role="combobox"]'))) return;
-    if (event.repeat || event.metaKey || event.altKey || event.ctrlKey || event.isComposing) return;
+    if (patch.source !== 'trackpad-xy' || event.repeat || event.metaKey || event.altKey || event.ctrlKey || event.isComposing) return;
     const index = keys.indexOf(event.key.toLowerCase());
     if (index < 0 || event.key.length !== 1) return;
-    for (const [element, binding] of boundSurfaces) if (element.contains(target)) { binding.onActivate?.(); break; }
     const fraction = (index + 0.5) / keys.length;
-    let position = { x: fraction, y: event.shiftKey ? 0.95 : 0.72 };
-    if (['lid-angle', 'ambient-light'].includes(patch.source) || (patch.source === 'gyroscope' && options.axis === 'pitch')) position.y = fraction;
-    if (patch.source === 'gyroscope' && options.axis === 'yaw') {
-      const angle = fraction * Math.PI * 2;
-      position = { x: .5+.4*Math.cos(angle), y:.5+.4*Math.sin(angle) };
-    }
+    const position = {x:fraction, y:event.shiftKey ? .95 : .72};
     input('key' + index, position, 'Keys', true, toHz(60 + notes[index]));
   });
   on(window, 'keyup', event => {
@@ -320,57 +305,42 @@ export function initInput(surface, onChange) {
              kind: 'Mic', hz: mic.hz, level };
   }
 
+  // Choose the producer before processing. Effects such as mix can still
+  // supply a second signal when the selected hardware has no samples.
+  function sourcePoints(time, now, measurement) {
+    if (patch.source === 'trackpad-xy') {
+      if (contacts.size) return [...contacts.values()];
+      if (transient) {
+        const weight = clamp(1 - (time - transient.time - 160) / 420);
+        if (weight > 0) return [{...transient, weight}];
+        transient = null;
+      }
+    }
+    if (patch.source === 'microphone' && mic) return [readMic()];
+    if (measurement) return [measurement];
+    if (patch.source === 'sine') return [{id:'generator', x:.5, y:options.sineAmp, kind:'Sine'}];
+    if (patch.source === 'metronome') return [{id:'generator', x:.5, y:pulse(now,60/options.sourceBeat), kind:'Beat'}];
+    return [];
+  }
+
   function tick(time) {
     frame = 0;
     const now = (time - started) / 1000;
     const dt = Math.max(.001, Math.min(.1, (time-lastTick)/1000)); lastTick=time;
-    const points = [...contacts.values()];
-    if (!points.length && transient) {
-      const weight = clamp(1 - (time - transient.time - 160) / 420);
-      if (weight > 0) points.push({ ...transient, weight });
-      else transient = null;
-    }
     const measurement = reading && sensorPoint(reading, options.axis);
     const liveMic = patch.source === 'microphone' && !!mic;
-    if (liveMic) points.splice(0, points.length, readMic());
-    if (measurement) points.splice(0, points.length, measurement);
-    const latched = ['lid-angle','ambient-light','gyroscope'].includes(patch.source);
-    if (!points.length && latched) points.push(manual ?? {id:'preview', x:.5, y:.5, kind:'Preview'});
-    const generated = ['sine','metronome'].includes(patch.source);
-    if (generated) points.splice(0,points.length,{id:'generator',x:.5,
-      y:patch.source==='sine' ? options.sineAmp : pulse(now,60/options.sourceBeat),
-      kind:patch.source==='sine' ? 'Sine' : 'Beat'});
+    const points = sourcePoints(time, now, measurement);
     const acceleration = patch.source === 'accelerometer';
     const sourceRate = acceleration ? 60 : liveMic ? (options.sourceRate || audio.sampleRate) :
       patch.source==='sine' ? 48000 : patch.source==='metronome' ? 44100 : 24000;
     let sampleRate = sourceRate;
     const sourceTones = [];
-    let scalar=0;
+    const scalar = acceleration ? measurement?.sample ?? 0 : 0;
     for (const point of points) {
+      if (acceleration) continue;
+      const normalized = point.y;
       let hz = point.hz ?? options.low + point.x * (options.high-options.low);
-      let level = (point.level ?? point.y*.7) * (point.weight ?? 1);
-      if (acceleration) {
-        if (measurement) scalar=measurement.sample;
-        else {
-          // A tap injects an impulse normal to the pad. A drag supplies signed
-          // in-plane motion. Holding still lets the simulated acceleration decay.
-          const fall = Math.exp(-Math.max(0,time-point.time)/110);
-          const normal = point.tap ? 1 : (point.dx ?? 0) + (point.dy ?? 0);
-          const axes = {x:point.dx ?? 0, y:point.dy ?? 0, z:clamp(normal,-1,1)};
-          const val = axes[options.axis] ?? Math.hypot(axes.x,axes.y,axes.z);
-          scalar = clamp(scalar+val*fall,-1,1);
-        }
-        continue;
-      }
-      if (latched) {
-        let v = point.y;
-        if (measurement) v=measurement.y;
-        else if (patch.source==='gyroscope') {
-          const angles={roll:point.x,pitch:point.y,yaw:(Math.atan2(point.y-.5,point.x-.5)/(Math.PI*2)+1)%1};
-          v=angles[options.axis ?? 'roll'];
-        }
-        hz=options.low+v*(options.high-options.low); level=.02+.68*v;
-      }
+      let level = measurement ? .02 + .68 * normalized : (point.level ?? normalized*.7) * (point.weight ?? 1);
       if (patch.source==='sine') { hz=options.sine; level=options.sineAmp; }
       if (patch.source==='metronome') { hz=1200; level=pulse(now,60/options.sourceBeat); }
       const t = {id:point.id,hz,level};
@@ -456,16 +426,20 @@ export function initInput(surface, onChange) {
     frequency=level>0.0001 ? signalHz : 0;
     const last=points.at(-1);
     onChange({ micWave:mic?.wave ?? null, sourceTones, tones, sourceWave, transformedWave, outputWave:transformedWave,
-      sourceRate, sampleRate, sourceRms, rms:level, bpm:rhythm.bpm, beat:rhythm.beat, sensorSample:measurement?.sample ?? (acceleration ? scalar : null),
+      sourceRate, sampleRate, sourceRms, rms:level, bpm:rhythm.bpm, beat:rhythm.beat, sensorSample:measurement?.sample ?? null,
       sensorReading:measurement?.label ?? '', sensorEnabled:Boolean(measurement), sensorError,
-      x:last?.x ?? x, y:last?.y ?? y, frequency, level:clamp(level), active:level>.0001,
-      points:points.map(({x,y})=>({x,y})), kind:last?.kind ?? (sideTone ? 'Mix' : 'Idle'),
+      x:last?.x ?? .5, y:last?.y ?? .5, frequency, level:clamp(level), active:level>.0001,
+      points:patch.source === 'trackpad-xy' ? points.map(({x,y})=>({x,y})) : [], kind:last?.kind ?? (sideTone ? 'Mix' : 'Idle'),
       micEnabled:mic?.stream.getAudioTracks().some(track=>track.readyState==='live') ?? false, patch:patch.index });
-    if (points.length || mic || generated || sideTone || rhythm.bpm || (acceleration && sourceRms>.0001)) wake();
+    if (points.length || sideTone || rhythm.bpm || (acceleration && sourceRms>.0001)) wake();
   }
 
   function stopSensor() {
     sensorRequest?.abort(); sensorRequest = undefined;
+    if (reading) {
+      motion = new MotionHistory(); motionBaseline = null; motionFrequency = 0;
+      detector.reset();
+    }
     reading = null; sensorError = ''; wake();
   }
 
@@ -536,6 +510,7 @@ export function initInput(surface, onChange) {
       const request = micRequest;
       const ctx = audioContext();
       await ctx.resume();
+      if (micRequest !== request || !alive) return false;
       // Voice-call processing treats sustained musical notes as noise.
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { ...(options.sourceRate ? {sampleRate:{ideal:options.sourceRate}} : {}), echoCancellation: false, noiseSuppression: false, autoGainControl: false },
@@ -555,7 +530,7 @@ export function initInput(surface, onChange) {
       if (next.source !== 'microphone') stopMic();
       if (next.command === patch.command && next.index === patch.index) return;
       if (next.source !== patch.source) {
-        stopSensor(); contacts.clear(); transient=null; manual=null;
+        stopSensor(); contacts.clear(); transient=null; x=.5; y=.5;
       }
       const oldStages = patch.command.split('|').map(s => s.trim());
       const newStages = next.command.split('|').map(s => s.trim());
@@ -573,7 +548,6 @@ export function initInput(surface, onChange) {
     },
     destroy() {
       alive = false; soundRequest++; listeners.abort();
-      for (const binding of boundSurfaces.values()) binding.unsub();
       stopSensor(); stopMic(); clear(); cancelAnimationFrame(frame); audio?.close();
     }
   };

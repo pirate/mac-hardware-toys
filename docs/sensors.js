@@ -7,6 +7,7 @@ const cameraWorks = () => Boolean(navigator.mediaDevices?.getUserMedia);
 
 export function sensorAvailable(source) {
   if (!window.isSecureContext) return false;
+  if (source === 'microphone') return Boolean(navigator.mediaDevices?.getUserMedia);
   if (source === 'accelerometer') return ['DeviceMotionEvent', 'Accelerometer', 'LinearAccelerationSensor'].some(has);
   if (source === 'gyroscope') return ['DeviceOrientationEvent', 'Gyroscope', 'DeviceMotionEvent'].some(has);
   if (source === 'ambient-light') return has('AmbientLightSensor') || cameraWorks();

@@ -21,8 +21,7 @@ const signals = {
   '': 'Signal through',
 };
 const gestures = {
-  'trackpad-xy':'Drag X/Y · A–K', microphone:'Drag or use mic', accelerometer:'Tap or shake',
-  'ambient-light':'Drag up / down', gyroscope:'Drag to rotate', 'lid-angle':'Drag up / down',
+  'trackpad-xy':'Drag X/Y · A–K',
   sine:'Set frequency below', metronome:'Set tempo below',
 };
 function argumentLabel(name,value) {
@@ -79,7 +78,7 @@ export function initPatch(container, onChange, input) {
           <span class="pb-art" aria-hidden="true">${hardwareDiagram(name) || signalDiagram(name)}</span>
           <canvas class="pb-screen" aria-hidden="true"></canvas>
           <small class="pb-caption" aria-hidden="true">${signals[name]}</small>
-          ${stage === 0 ? '<span class="pb-contacts" aria-hidden="true"></span>' : ''}</label>
+          ${stage === 0 && name === 'trackpad-xy' ? '<span class="pb-contacts" aria-hidden="true"></span>' : ''}</label>
         <div class="pb-live"><span class="pb-readout"></span></div>
         <select class="pb-param" aria-label="${label} ${name || 'bypass'} arguments"></select>
         ${stage > 0 ? '<button type="button" class="pb-jack pb-in"></button>' : ''}
@@ -92,7 +91,7 @@ export function initPatch(container, onChange, input) {
         jack.title = 'Patch by dragging or choosing two sockets';
       }
       const face = card.querySelector('.pb-face');
-      if (stage === 0) {
+      if (stage === 0 && gestures[name]) {
         face.title = gestures[name];
         const hint = document.createElement('span');
         hint.className = 'pb-gesture';
@@ -146,10 +145,9 @@ export function initPatch(container, onChange, input) {
     const command = route.filter(widget => widget.name)
       .map(({name, args}) => [name, args.value].filter(Boolean).join(' ')).join(' | ');
     code.textContent = command;
-    for (const widget of columns[0]) {
-      widget.face.dataset.inputActive = String(widget.radio.checked);
-      widget.face.tabIndex = widget.radio.checked ? 0 : -1;
-    }
+    const trackpad = columns[0].find(widget => widget.name === 'trackpad-xy');
+    trackpad.face.dataset.inputActive = String(trackpad.radio.checked);
+    trackpad.face.tabIndex = trackpad.radio.checked ? 0 : -1;
     for (const widget of widgets) {
       // Each active cable endpoint is keyboard-reachable. Radio arrow keys
       // still give a direct path through every module, including unwired ones.
@@ -171,13 +169,13 @@ export function initPatch(container, onChange, input) {
     emit();
   }
   presetSelect.addEventListener('change', () => loadPreset(Number(presetSelect.value)));
-  for (const {stage, face, radio, args} of widgets) {
+  for (const {stage, name, face, radio, args} of widgets) {
     function activate() {
       radio.checked = true;
       presetSelect.value = '-1';
       emit();
     }
-    if (stage === 0) {
+    if (stage === 0 && name === 'trackpad-xy') {
       input?.bindSurface?.(face, () => { if (!radio.checked) activate(); });
       face.setAttribute('aria-keyshortcuts', 'A S D F G H J K');
       face.addEventListener('click', event => {

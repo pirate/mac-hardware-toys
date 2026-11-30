@@ -74,7 +74,7 @@
   .pb-command { gap: .5rem; }
   .pb-command code { font-size: .78rem; }
 }
-.pb-column:first-of-type .pb-face { cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pb-module[data-tool="trackpad-xy"] .pb-face { cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; }
 .pb-face:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 .pb-live { display: none; }
 .pb-module:has(.pb-radio:checked) .pb-live {
@@ -116,3 +116,5 @@
   box-shadow: 0 0 0 1px #080808;
 }
 .pb-contacts i::after { content: ''; width: 3px; height: 3px; border-radius: 50%; background: white; position: absolute; left: 2px; top: 2px; }
+
+.pb-sensor a { font-size:.72rem; text-decoration:underline; text-underline-offset:2px; }
