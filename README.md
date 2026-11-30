@@ -19,8 +19,8 @@ This repo exposes that hardware as small, fast, composable Unix CLIs backed by A
 
 * **transformers:**  (pipe any signal source in, outputs new signal)
 
-  * 🎼 `autotune` (tune pitches to C major by default, with `--scale`, `--root`, and `--strength`)
-  * 🎚 `mix` (average mono streams at the highest input rate, using `-` for stdin)
+  * 🎼 [`autotune`](#autotune) (tune pitches to C major by default, with `--scale`, `--root`, and `--strength`)
+  * 🎚 [`mix`](#mix) (average mono streams at the highest input rate, using `-` for stdin)
   * 🎚 [`volume-shift`](#volume-shift-gain)
   * ⏭ [`frequency-shift`](#frequency-shift-factor)
   * 🗜 [`bandpass`](#bandpass-low_hz-high_hz)
@@ -32,7 +32,7 @@ This repo exposes that hardware as small, fast, composable Unix CLIs backed by A
   * 📊 [`visualizer`](#visualizer) (live TUI that shows frequency bins, histogram, and more)
   * 🔈 [`speaker`](#speaker)
   * 📳 [`trackpad-vibration`](#trackpad-vibration) (Force Touch trackpad)
-  * 🟢 `capslock-light` (built-in Caps Lock LED)
+  * 🟢 [`capslock-light`](#capslock-light) (built-in Caps Lock LED)
   * ⌨️ [`keyboard-brightness`](#keyboard-brightness) ( only on `M*` Mac laptops)
   * 🔆 [`screen-brightness`](#screen-brightness) ( only on `M*` Mac laptops)
   * 𖣘 [`fan-speed`](#fan-speed) ( only on `M*` Mac laptops)
@@ -164,6 +164,16 @@ gyroscope | tee >(speaker) | visualizer
 
 ---
 
+### `autotune`
+
+- Purpose: tune pitches in a mono stream to the nearest notes in a scale (C major by default).
+- Args: `--scale`, `--root`, `--strength` (0–1), `--reference-hz`, `--window-seconds`, `--raw-input --rate`, `--raw-output`.
+
+### `mix`
+
+- Purpose: average mono streams from files, pipes, or stdin, resampling to the highest input sample rate.
+- Args: one or more input paths (use `-` once for stdin), `--raw-input --rate`, `--raw-output`.
+
 ### `bandpass <low_hz> <high_hz>`
 
 - Purpose: realtime cascaded high/low-pass filter.
@@ -200,6 +210,11 @@ gyroscope | tee >(speaker) | visualizer
   - With piped input, RMS signal strength controls vibration intensity at `--send-hz` (default `50`, range `10..200`). `--gain` scales the input before clipping to `0..1`; `--level` sets maximum strength (`0..1`, default `1`). Silence produces no vibration.
   - The motor follows the strongest input pitch, clamped to 100–4000 Hz. Standalone pulses use `--frequency` (default 200 Hz).
   - Uses the same private `MultitouchSupport` actuator APIs as [nospeaker](https://github.com/os6/nospeaker). Requires macOS and a Force Touch MacBook trackpad or Magic Trackpad 2 or newer; prefers the built-in trackpad. No extra binary or root access is required by the command.
+
+### `capslock-light`
+
+- Purpose: control the built-in Caps Lock LED. Set it on or off, blink it a fixed number of times, or light it when a piped signal crosses a threshold.
+- Args: `--set 0|1`, `--pulse <count>`, `--on-time`, `--off-time`, `--threshold`, `--gain`, `--send-hz`, `--raw-input --rate`.
 
 ### `visualizer`
 
