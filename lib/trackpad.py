@@ -30,19 +30,22 @@ _FrameCallback = C.CFUNCTYPE(
 )
 
 
-def _first_touch(contacts, count: int) -> tuple[float, float] | None:
+def _touch_positions(contacts, count: int) -> dict[int, tuple[float, float]]:
+    positions = {}
     if contacts:
         for i in range(count):
             contact = contacts[i]
             if contact.state not in (3, 4):  # make-touch and touching; ignore hover and release
                 continue
             if math.isfinite(contact.x) and math.isfinite(contact.y):
-                return max(0.0, min(1.0, contact.x)), max(0.0, min(1.0, contact.y))
-    return None
+                positions[contact.identifier] = (
+                    max(0.0, min(1.0, contact.x)), max(0.0, min(1.0, contact.y)),
+                )
+    return positions
 
 
 @contextmanager
-def trackpad_contacts(on_contact: Callable[[tuple[float, float] | None], None]):
+def trackpad_contacts(on_contact: Callable[[dict[int, tuple[float, float]]], None]):
     """Subscribe to normalized finger positions on the default multitouch device."""
     if sys.platform != "darwin":
         raise RuntimeError("trackpad input requires macOS")
@@ -65,7 +68,7 @@ def trackpad_contacts(on_contact: Callable[[tuple[float, float] | None], None]):
     @_FrameCallback
     def receive(_device, contacts, count, _timestamp, _frame):
         # Copy coordinates before macOS reuses the native frame buffer.
-        on_contact(_first_touch(contacts, count))
+        on_contact(_touch_positions(contacts, count))
 
     device = mt.MTDeviceCreateDefault()
     if not device:

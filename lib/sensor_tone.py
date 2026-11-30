@@ -152,15 +152,21 @@ class ToneMapper:
 
 
 class ToneSynth:
-    def __init__(self, *, mapper: ToneMapper, sample_rate: float, initial_amp: float | None = None) -> None:
+    def __init__(
+        self, *, mapper: ToneMapper, sample_rate: float,
+        initial_amp: float | None = None, initial_freq: float | None = None,
+    ) -> None:
         self.mapper = mapper
         self.sample_rate = float(sample_rate)
         self._phase = 0.0
-        self._last_freq = mapper.config.low_hz
+        self._last_freq = mapper.config.low_hz if initial_freq is None else initial_freq
         self._last_amp = mapper.config.quiet if initial_amp is None else initial_amp
 
     def render(self, *, level: float, frames: int) -> np.ndarray:
         return self.render_tone(*self.mapper.map(level), frames=frames)
+
+    def release(self, *, frames: int) -> np.ndarray:
+        return self.render_tone(self._last_freq, 0.0, frames=frames)
 
     def render_tone(self, target_freq: float, target_amp: float, *, frames: int) -> np.ndarray:
         n = max(1, int(frames))
