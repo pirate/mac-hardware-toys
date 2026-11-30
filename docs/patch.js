@@ -1,5 +1,5 @@
 // Options hold complete CLI argument lists so the diagram and copied command agree.
-export const stages = [
+const stages = [
   {
     label: 'Source',
     tools: {
@@ -56,71 +56,100 @@ export function initPatch(container, onChange) {
   container.classList.add('pb');
   container.innerHTML = `
     <div class="pb-presets"><label>Preset <select aria-label="Patch preset"></select></label></div>
-    <div class="pb-rack"></div>
+
     <div class="pb-command"><span class="pb-prompt" aria-hidden="true">$</span><code></code>
       <button type="button" class="pb-copy" aria-label="Copy command"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 7h10v10H7zM3 13V3h10"/></svg><span>Copy</span></button>
-    </div><span class="pb-sr" role="status"></span>`;
+    </div><span class="pb-sr" role="status"></span>
+    <div class="pb-rack" id="tools">
+      <svg class="pb-wires" aria-hidden="true"><path/><path/></svg>
+    </div>`;
   const presetSelect = container.querySelector('.pb-presets select');
   presets.forEach(([title], i) => presetSelect.add(option(i, title)));
   const customOption = option(-1, custom);
   customOption.disabled = true;
   presetSelect.add(customOption);
   const rack = container.querySelector('.pb-rack');
-  const panels = stages.map(({label, tools}, i) => {
-    const panel = document.createElement('div');
-    panel.className = 'pb-module';
-    panel.innerHTML = `
-      <div class="pb-modhead"><span>${label}</span><i aria-hidden="true"></i></div>
-      <select class="pb-tool" aria-label="${label} command"></select>
-      <canvas class="pb-screen" aria-hidden="true"></canvas>
-      <select class="pb-param" aria-label="${label} arguments"></select>
-      ${i ? '<i class="pb-jack pb-in" aria-hidden="true"></i>' : ''}
-      ${i < 2 ? '<i class="pb-jack pb-out" aria-hidden="true"></i><svg class="pb-wire" viewBox="0 0 56 32" preserveAspectRatio="none" aria-hidden="true"><path d="M0 3 C13 4 18 27 32 27 S48 5 56 3"/></svg>' : ''}`;
-    rack.append(panel);
-    const [tool, args] = panel.querySelectorAll('select');
-    Object.keys(tools).forEach(name => tool.add(option(name, name || 'Bypass')));
-    const canvas = panel.querySelector('canvas');
-    return {tool, args, canvas, ctx: canvas.getContext('2d'), width: 0, height: 0};
+  const columns = stages.map(({label, tools}, stage) => {
+    const column = document.createElement('fieldset');
+    column.className = 'pb-column';
+    const heading = document.createElement('legend');
+    heading.textContent = label + 's';
+    column.append(heading);
+    rack.append(column);
+    return Object.entries(tools).map(([name, choices], i) => {
+      const card = document.createElement('div');
+      card.className = 'pb-module';
+      const id = `module-${stage}-${i}`;
+      card.innerHTML = `
+        <input type="radio" class="pb-radio" name="stage-${stage}" id="${id}">
+        <label class="pb-face" for="${id}"><span>${name || 'Bypass'}</span>
+          <canvas class="pb-screen" aria-hidden="true"></canvas></label>
+        <select class="pb-param" aria-label="${label} ${name || 'bypass'} arguments"></select>
+        ${stage > 0 ? '<i class="pb-jack pb-in" aria-hidden="true"></i>' : ''}
+        ${stage < 2 ? '<i class="pb-jack pb-out" aria-hidden="true"></i>' : ''}`;
+      column.append(card);
+      const radio = card.querySelector('input');
+      const canvas = card.querySelector('canvas');
+      const args = card.querySelector('select');
+      for (const value of choices) args.add(option(value, value || (name ? 'Default' : 'Direct')));
+      args.disabled = choices.length === 1;
+      return {name, card, radio, args, canvas, ctx:canvas.getContext('2d')};
+    });
   });
+  const widgets = columns.flat();
+  function selected() {
+    return columns.map(column => column.find(widget => widget.radio.checked));
+  }
+  function connect() {
+    const route = selected();
+    if (route.some(widget => !widget)) return;
+    const bounds = rack.getBoundingClientRect();
+    const paths = rack.querySelectorAll('.pb-wires path');
+    // Keep each cable in the gutter, even when its two sockets are rows apart.
+    paths.forEach((path, i) => {
+      const from = route[i].card.querySelector('.pb-out').getBoundingClientRect();
+      const to = route[i+1].card.querySelector('.pb-in').getBoundingClientRect();
+      const x = from.left + from.width/2 - bounds.left, y = from.top + from.height/2 - bounds.top;
+      const endX = to.left + to.width/2 - bounds.left, endY = to.top + to.height/2 - bounds.top;
+      const mid = (x + endX)/2;
+      path.setAttribute('d', `M${x},${y} C${mid},${y} ${mid},${endY} ${endX},${endY}`);
+    });
+  }
   const code = container.querySelector('code');
   const copy = container.querySelector('.pb-copy');
   const status = container.querySelector('[role=status]');
   let index = 0;
   let copyTimer;
-  const syncArgs = i => {
-    const {tool, args} = panels[i];
-    args.replaceChildren(...stages[i].tools[tool.value].map(value => option(value, value || (tool.value ? 'Default' : 'Direct'))));
-    args.disabled = args.options.length < 2;
-  };
   function emit() {
-    const names = panels.map(({tool}) => tool.value);
-    const command = panels.map(({tool, args}) => [tool.value, args.value].filter(Boolean).join(' ')).filter(Boolean).join(' | ');
+    const route = selected();
+    const [source, transform, output] = route.map(widget => widget.name);
+    const command = route.filter(widget => widget.name)
+      .map(({name, args}) => [name, args.value].filter(Boolean).join(' ')).join(' | ');
     code.textContent = command;
     copy.querySelector('span').textContent = 'Copy';
-    const [source, transform, output] = names;
+    connect();
     onChange?.({index, command, source, transform, output});
   }
   function loadPreset(n) {
     index = n;
-    panels.forEach(({tool}, i) => {
-      tool.value = presets[n][i + 1];
-      syncArgs(i);
+    columns.forEach((column, i) => {
+      const widget = column.find(item => item.name === presets[n][i + 1]);
+      widget.radio.checked = true;
+      widget.args.selectedIndex = 0;
     });
     presetSelect.value = String(n);
     emit();
   }
   presetSelect.addEventListener('change', () => loadPreset(Number(presetSelect.value)));
-  panels.forEach(({tool, args}, i) => {
-    tool.addEventListener('change', () => {
-      syncArgs(i);
+  for (const {radio, args} of widgets) {
+    function activate() {
+      radio.checked = true;
       presetSelect.value = '-1';
       emit();
-    });
-    args.addEventListener('change', () => {
-      presetSelect.value = '-1';
-      emit();
-    });
-  });
+    }
+    radio.addEventListener('change', activate);
+    args.addEventListener('change', activate);
+  }
   copy.addEventListener('click', async () => {
     clearTimeout(copyTimer);
     try {
@@ -139,7 +168,7 @@ export function initPatch(container, onChange) {
   });
 
   function sizeCanvases() {
-    for (const panel of panels) {
+    for (const panel of widgets) {
       const {canvas} = panel;
       const scale = Math.min(window.devicePixelRatio || 1, 2);
       panel.width = canvas.clientWidth;
@@ -147,29 +176,33 @@ export function initPatch(container, onChange) {
       canvas.width = Math.round(panel.width * scale);
       canvas.height = Math.round(panel.height * scale);
       panel.ctx?.setTransform(scale, 0, 0, scale, 0, 0);
+      drawModule(panel, {}, 0);
     }
+    connect();
   }
   new ResizeObserver(sizeCanvases).observe(rack);
-  sizeCanvases();
   loadPreset(0);
+  sizeCanvases();
+  // Park inactive modules on their first frame. Only the routed modules need
+  // continuous animation, regardless of how many widgets the rack contains.
+  let previousRoute = [];
   const update = (state = {}, time = 0) => {
-    for (const panel of panels) drawModule(panel, state, time);
-  };
-  update.selectTool = name => {
-    const stage = stages.findIndex(({tools}) => Object.hasOwn(tools, name));
-    if (stage < 0) return;
-    panels[stage].tool.value = name;
-    panels[stage].tool.dispatchEvent(new Event('change'));
+    const route = selected();
+    for (const widget of previousRoute) {
+      if (!route.includes(widget)) drawModule(widget, {}, 0);
+    }
+    for (const widget of route) drawModule(widget, state, time);
+    previousRoute = route;
   };
   update({}, 0);
   return update;
 }
 
-function drawModule({ctx: c, canvas, width: w, height: h, tool, args}, state, time) {
+function drawModule({ctx: c, canvas, width: w, height: h, name: kind, args}, state, time) {
   if (!c || !w || !h || !canvas.width) return;
   const x = limit(state.x), y = limit(state.y), level = limit(state.level, .22);
   const t = state.reducedMotion ? 0 : time;
-  const kind = tool.value;
+
   c.clearRect(0, 0, w, h);
   // Draw in a fixed-height workspace; scale horizontal position to the panel.
   c.save();

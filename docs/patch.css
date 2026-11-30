@@ -25,48 +25,36 @@
 .pb-presets { display: flex; justify-content: flex-end; margin: 0 0 .8rem; }
 .pb-presets label { display: flex; align-items: center; gap: .8rem; font-size: .8rem; color: #aaa; }
 .pb-presets select { padding: .36rem 1.5rem .36rem .55rem; background-position: right .5rem center; color: #eee; border: 1px solid #515151; }
-.pb-rack { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--pb-gap); }
-.pb-module {
-  position: relative; min-width: 0; box-sizing: border-box;
-  background: #0c0c0c; border: 1px solid #72726e;
-  padding: .85rem clamp(.65rem, 1.25vw, 1.2rem) .68rem;
-}
-.pb-modhead { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; color: #bababa; }
-.pb-modhead i { width: 7px; height: 7px; box-shadow: inset 0 0 0 1px #b1b1a9; border-radius: 50%; position: relative; }
-.pb-modhead i::after { content: ""; position: absolute; width: 5px; height: 1px; left: 1px; top: 3px; background: #9d9d98; transform: rotate(-45deg); }
-.pb .pb-tool { display: block; margin: .32rem 0 .45rem; width: 100%; font-weight: 600; letter-spacing: -.065em; font-size: clamp(1rem, 1.8vw, 1.45rem); }
-.pb-screen { display: block; width: 100%; height: clamp(3.8rem, 6.1vw, 5.6rem); }
-.pb .pb-param { display: block; width: 100%; margin-top: .35rem; padding-top: .48rem; border-top: 1px solid #41413f; color: #d0d0ca; font-size: .78rem; }
-.pb-jack {
-  position: absolute; top: 53%; width: 10px; height: 10px; box-sizing: border-box;
-  transform: translateY(-50%); border: 1px solid #bcbcb7; background: #090909;
-  border-radius: 50%; z-index: 2;
-}
-.pb-jack::after { content: ""; position: absolute; inset: 2px; background: #cfcfca; border-radius: 50%; }
-.pb-in { left: -5px; } .pb-out { right: -5px; }
-.pb-wire { display: block; position: absolute; z-index: 1; width: calc(var(--pb-gap) + 2px); height: 1.7rem; left: 100%; top: calc(53% - 2.5px); overflow: visible; pointer-events: none; fill: none; stroke: var(--pb-wire); stroke-width: 1.6; }
-.pb-wire path { vector-effect: non-scaling-stroke; }
+.pb-rack { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: var(--pb-gap); margin-bottom: 2.5rem; }
+.pb-column { border: 0; min-width: 0; margin: 0; padding: 0; }
+.pb-column legend { padding: 0; margin: .55rem 0 .8rem; font-size: .79rem; letter-spacing: .1em; text-transform: uppercase; }
+.pb-module { position: relative; min-width: 0; margin-bottom: .4rem; border: 1px solid #474745; background: #101010; }
+.pb-module:has(.pb-radio:checked) { border-color: #fff; background: #202020; }
+.pb-radio { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.pb-module:has(.pb-radio:focus-visible) { outline: 2px solid white; outline-offset: 2px; }
+.pb-face { cursor: pointer; display: flex; height: 3rem; gap: .35rem; align-items: center; justify-content: space-between; padding: .3rem .65rem; font-size: clamp(.85rem,1.16vw,1.15rem); letter-spacing: -.045em; }
+.pb-face:hover { background: #222; }
+.pb-face span { overflow-wrap: anywhere; }
+.pb-screen { width: 40%; height: auto; max-height: 100%; aspect-ratio: 240 / 78; }
+.pb .pb-param { display: block; width: calc(100% - 1.3rem); margin: 0 .65rem; border-top: 1px solid #373735; color: #bdbdb9; font-size: .76rem; padding-block: .3rem; text-overflow: ellipsis; }
+.pb-jack { position: absolute; top: 50%; width: 7px; height: 7px; transform: translateY(-50%); border: 1px solid #777; border-radius: 50%; background: #111; }
+.pb-in { left: -4px; } .pb-out { right: -4px; }
+.pb-module:has(.pb-radio:checked) .pb-jack { background: white; border-color: white; }
+.pb-wires { position: absolute; width: 100%; height: 100%; inset: 0; fill: none; stroke: #ddd; stroke-width: 1.5; pointer-events: none; }
 .pb-command { display: flex; align-items: center; gap: .85rem; padding: .8rem 0; margin-top: .45rem; min-width: 0; }
 .pb-prompt { color: #aaa; font-size: .97rem; }
 .pb-command code { color: var(--pb-paper); flex: 1; min-width: 0; font: inherit; font-size: .875rem; line-height: 1.6; overflow-wrap: anywhere; }
 .pb-copy { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; flex: none; color: #deded8; background: transparent; border: 1px solid #61615c; padding: .38rem .6rem; cursor: pointer; font-size: .77rem !important; }
 .pb-copy svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.4; fill: none; }
 .pb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-@media (max-width: 620px) {
-  .pb { --pb-gap: 1rem; }
+@media (max-width: 760px) {
+  .pb { --pb-gap: clamp(7px,2vw,15px); }
+  .pb-face { flex-direction: column; justify-content: flex-start; align-items: stretch; height: 4.1rem; gap: .15rem; padding: .35rem; font-size: clamp(.7rem,2.9vw,.95rem); }
+  .pb-face span { min-height: 2em; line-height: 1.03; }
+  .pb-screen { width: min(100%, 7rem); height: 1.5rem; align-self: center; }
+  .pb .pb-param { width: calc(100% - .5rem); margin-inline: .25rem; font-size: .7rem; }
+  .pb-column legend { font-size: clamp(.6rem,2.7vw,.78rem); letter-spacing: .025em; }
   .pb-presets { justify-content: flex-start; }
-  .pb-rack { grid-template-columns: minmax(0,1fr); width: 100%; gap: 1.25rem; }
-  .pb-module { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,.85fr); row-gap: .2rem; column-gap: 1rem; padding: .65rem .85rem; }
-  .pb-modhead, .pb .pb-tool, .pb .pb-param { grid-column: 1; }
-  .pb-modhead { grid-row: 1; }
-  .pb-modhead i { display:none; }
-  .pb .pb-tool { grid-row: 2; margin: 0; font-size: clamp(1rem,4.4vw,1.3rem); }
-  .pb-screen { grid-column: 2; grid-row: 1 / span 2; align-self: center; height: auto; aspect-ratio: 240 / 78; }
-  .pb .pb-param { grid-row: 3; grid-column: 1 / -1; margin: .2rem 0 0; padding-top: .3rem; }
-  .pb-in, .pb-out { left: 73%; top: auto; right: auto; transform: translate(-50%,0); }
-  .pb-in { top: -5px; }
-  .pb-out { bottom: -5px; }
-  .pb-wire { top: 100%; left: calc(73% - 1px); width: 1.25rem; height: .85rem; transform: rotate(90deg); transform-origin: 0 1px; }
-  .pb-command { gap: .55rem; align-items: flex-start; }
-  .pb-command code { font-size: .81rem; }
+  .pb-command { gap: .5rem; }
+  .pb-command code { font-size: .78rem; }
 }

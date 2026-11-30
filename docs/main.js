@@ -1,7 +1,7 @@
 import { drawWave } from './wave.js';
 import { drawHardware } from './hardware.js';
 import { initInput } from './input.js';
-import { initPatch, stages } from './patch.js';
+import { initPatch } from './patch.js';
 
 const el = id => document.getElementById(id);
 const surface = el('surface');
@@ -62,7 +62,6 @@ el('mic').addEventListener('click', async () => {
   audioControls();
 });
 
-const toolButtons = [];
 const updatePatch = initPatch(el('patch'), next => {
   if (patch && next.output !== patch.output) chooseView(['speaker','visualizer'].includes(next.output) ? 'wave' : 'hardware');
   patch = next;
@@ -70,34 +69,8 @@ const updatePatch = initPatch(el('patch'), next => {
   input.setPatch(next);
   showNotice();
   audioControls();
-  toolButtons.forEach(({button, name}) => button.setAttribute('aria-pressed', String([next.source,next.transform,next.output].includes(name))));
   drawNeeded = true;
 });
-const seen = new Set();
-for (const {label, tools} of stages) {
-  const group = document.createElement('div');
-  group.className = 'tool-group';
-  const title = document.createElement('h3');
-  title.textContent = label + 's';
-  group.append(title);
-  for (const name of Object.keys(tools)) {
-    if (!name || seen.has(name)) continue;
-    seen.add(name);
-    const button = document.createElement('button');
-    button.textContent = name;
-    button.title = 'Patch in ' + name;
-    button.setAttribute('aria-pressed', String([patch.source,patch.transform,patch.output].includes(name)));
-    button.addEventListener('click', () => {
-      updatePatch.selectTool(name);
-      el('patch-bay').scrollIntoView({behavior:reduce.matches ? 'instant' : 'smooth'});
-      el('patch').querySelector('select.pb-tool[aria-label="'+label+' command"]').focus({preventScroll:true});
-    });
-    toolButtons.push({name,button});group.append(button);
-  }
-  el('tool-list').append(group);
-}
-document.querySelector('.tools-count').textContent = seen.size + ' COMMANDS';
-
 let copyTimer;
 el('install').addEventListener('click', async () => {
   try {
