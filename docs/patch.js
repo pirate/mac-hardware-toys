@@ -1,47 +1,6 @@
+import { drawOutputPreview } from './hardware.js';
 import { hardwareDiagram } from './tool-diagrams.js';
 import { signalDiagram } from './signal-diagrams.js';
-
-// Options hold complete CLI argument lists so the diagram and copied command agree.
-const stages = [
-  {
-    label: 'Source',
-    tools: {
-      'trackpad-xy': ['', '--low-hz 110 --high-hz 880', '--low-hz 220 --high-hz 1760'],
-      microphone: ['', '--rate 24000', '--rate 48000'],
-      accelerometer: ['', '--axis x', '--axis y', '--axis z'],
-      'ambient-light': ['', '--low-hz 100 --high-hz 800'],
-      gyroscope: ['', '--axis roll', '--axis pitch', '--axis yaw'],
-      'lid-angle': ['', '--low-hz 110 --high-hz 880'],
-      sine: ['440', '110', '220', '880'],
-      metronome: ['120', '60', '90', '150'],
-    },
-  },
-  {
-    label: 'Transformer',
-    tools: {
-      autotune: ['--scale pentatonic', '--scale major', '--scale minor', '--scale chromatic'],
-      bandpass: ['1 40', '100 1000', '400 4000'],
-      'frequency-shift': ['2', '0.5', '1.5'],
-      'volume-shift': ['0.5', '1.5', '2'],
-      metronome: ['', '--min-bpm 60 --max-bpm 160'],
-      heartbeat: ['', '--interval 1'],
-      mix: ['- <(metronome 120)', '- <(sine 220)', '- <(sine 440)'],
-      '': [''],
-    },
-  },
-  {
-    label: 'Output',
-    tools: {
-      speaker: ['', '--device-rate 48000'],
-      visualizer: ['', '--fps 30', '--fps 60'],
-      'trackpad-vibration': ['', '--level 0.5'],
-      'keyboard-brightness': ['', '--gain 2'],
-      'screen-brightness': ['', '--gain 2'],
-      'capslock-light': ['', '--threshold 0.2'],
-      'fan-speed': ['', '--alternate'],
-    },
-  },
-];
 
 const presets = [
   ['Trackpad instrument', 'trackpad-xy', 'autotune', 'speaker'],
@@ -61,10 +20,31 @@ const signals = {
   'screen-brightness': 'Light envelope', 'capslock-light': 'LED on / off', 'fan-speed': 'Fan speed',
   '': 'Signal through',
 };
+const gestures = {
+  'trackpad-xy':'Drag X/Y · A–K', microphone:'Drag or use mic', accelerometer:'Tap or shake',
+  'ambient-light':'Drag up / down', gyroscope:'Drag to rotate', 'lid-angle':'Drag up / down',
+  sine:'Set frequency below', metronome:'Set tempo below',
+};
+function argumentLabel(name,value) {
+  if (!value) return name ? 'Default' : 'Direct';
+  if (name === 'sine') return value + ' Hz';
+  if (name === 'metronome' && !value.startsWith('--')) return value + ' BPM';
+  if (name === 'bandpass') return value.replace(' ', '–') + ' Hz';
+  if (name === 'frequency-shift' || name === 'volume-shift') return value + '×';
+  return value;
+}
 const custom = 'Custom patch';
 const option = (value, label) => new Option(label, value);
 
-export function initPatch(container, onChange) {
+export function initPatch(container, onChange, input) {
+  // The static rack is also the command catalog, so the first paint and the
+  // interactive controls always present the same tools and CLI arguments.
+  const stages = [...container.querySelectorAll('.pb-column')].map(column => ({
+    label: column.querySelector('legend').textContent.trim().replace(/s$/, ''),
+    tools: Object.fromEntries([...column.querySelectorAll('.pb-module')].map(card => [
+      card.dataset.tool, [...card.querySelector('.pb-param').options].map(option => option.value),
+    ])),
+  }));
   container.classList.add('pb');
   container.innerHTML = `
     <div class="pb-presets"><label>Preset <select aria-label="Patch preset"></select></label></div>
@@ -73,7 +53,7 @@ export function initPatch(container, onChange) {
       <button type="button" class="pb-copy" aria-label="Copy command"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 7h10v10H7zM3 13V3h10"/></svg><span>Copy</span></button>
     </div><span class="pb-sr" role="status"></span>
     <div class="pb-rack" id="tools">
-      <svg class="pb-wires" aria-hidden="true"><path/><path/></svg>
+      <svg class="pb-wires" aria-hidden="true"><g class="pb-connected"><path/><path/></g><g class="pb-current"><path pathLength="1"/><path pathLength="1"/></g><path class="pb-loose"/></svg>
     </div>`;
   const presetSelect = container.querySelector('.pb-presets select');
   presets.forEach(([title], i) => presetSelect.add(option(i, title)));
@@ -93,23 +73,40 @@ export function initPatch(container, onChange) {
       card.className = 'pb-module';
       const id = `module-${stage}-${i}`;
       card.innerHTML = `
-        <input type="radio" class="pb-radio" name="stage-${stage}" id="${id}">
+        <input type="radio" class="pb-radio" name="stage-${stage}" id="${id}" aria-label="Select ${name || 'bypass'} ${label.toLowerCase()}">
         <label class="pb-face" for="${id}">
           <span class="pb-name">${name || 'Bypass'}</span>
           <span class="pb-art" aria-hidden="true">${hardwareDiagram(name) || signalDiagram(name)}</span>
           <canvas class="pb-screen" aria-hidden="true"></canvas>
-          <small aria-hidden="true">${signals[name]}</small></label>
+          <small class="pb-caption" aria-hidden="true">${signals[name]}</small>
+          ${stage === 0 ? '<span class="pb-contacts" aria-hidden="true"></span>' : ''}</label>
+        <div class="pb-live"><span class="pb-readout"></span></div>
         <select class="pb-param" aria-label="${label} ${name || 'bypass'} arguments"></select>
-        ${stage > 0 ? '<i class="pb-jack pb-in" aria-hidden="true"></i>' : ''}
-        ${stage < 2 ? '<i class="pb-jack pb-out" aria-hidden="true"></i>' : ''}`;
+        ${stage > 0 ? '<button type="button" class="pb-jack pb-in"></button>' : ''}
+        ${stage < 2 ? '<button type="button" class="pb-jack pb-out"></button>' : ''}`;
       card.dataset.tool = name;
+      card.dataset.stage = stage;
+      for (const jack of card.querySelectorAll('.pb-jack')) {
+        const side = jack.classList.contains('pb-in') ? 'input' : 'output';
+        jack.setAttribute('aria-label', `${name || 'Bypass'} ${label.toLowerCase()} ${side} socket`);
+        jack.title = 'Patch by dragging or choosing two sockets';
+      }
+      const face = card.querySelector('.pb-face');
+      if (stage === 0) {
+        face.title = gestures[name];
+        const hint = document.createElement('span');
+        hint.className = 'pb-gesture';
+        hint.textContent = gestures[name];
+        card.querySelector('.pb-live').append(hint);
+      }
       column.append(card);
       const radio = card.querySelector('input');
       const canvas = card.querySelector('canvas');
       const args = card.querySelector('select');
-      for (const value of choices) args.add(option(value, value || (name ? 'Default' : 'Direct')));
+      for (const value of choices) args.add(option(value, argumentLabel(name,value)));
       args.disabled = choices.length === 1;
-      return {name, card, radio, args, canvas, ctx:canvas.getContext('2d')};
+      return {name, stage, card, face, radio, args, canvas, ctx:canvas.getContext('2d'),
+              marks: face.querySelector('.pb-contacts'), readout:card.querySelector('.pb-readout')};
     });
   });
   const widgets = columns.flat();
@@ -120,7 +117,8 @@ export function initPatch(container, onChange) {
     const route = selected();
     if (route.some(widget => !widget)) return;
     const bounds = rack.getBoundingClientRect();
-    const paths = rack.querySelectorAll('.pb-wires path');
+    const paths = rack.querySelectorAll('.pb-connected path');
+    const flows = rack.querySelectorAll('.pb-current path');
     // Keep each cable in the gutter, even when its two sockets are rows apart.
     paths.forEach((path, i) => {
       const from = route[i].card.querySelector('.pb-out').getBoundingClientRect();
@@ -128,7 +126,11 @@ export function initPatch(container, onChange) {
       const x = from.left + from.width/2 - bounds.left, y = from.top + from.height/2 - bounds.top;
       const endX = to.left + to.width/2 - bounds.left, endY = to.top + to.height/2 - bounds.top;
       const mid = (x + endX)/2;
-      path.setAttribute('d', `M${x},${y} C${mid},${y} ${mid},${endY} ${endX},${endY}`);
+      const shape = `M${x},${y} C${mid},${y} ${mid},${endY} ${endX},${endY}`;
+      if (path.getAttribute('d') !== shape) {
+        path.setAttribute('d', shape);
+        flows[i].setAttribute('d', shape);
+      }
     });
   }
   const code = container.querySelector('code');
@@ -136,17 +138,29 @@ export function initPatch(container, onChange) {
   const status = container.querySelector('[role=status]');
   let index = 0;
   let copyTimer;
+  let activeRoute = [];
   function emit() {
     const route = selected();
+    activeRoute = route;
     const [source, transform, output] = route.map(widget => widget.name);
     const command = route.filter(widget => widget.name)
       .map(({name, args}) => [name, args.value].filter(Boolean).join(' ')).join(' | ');
     code.textContent = command;
+    for (const widget of columns[0]) {
+      widget.face.dataset.inputActive = String(widget.radio.checked);
+      widget.face.tabIndex = widget.radio.checked ? 0 : -1;
+    }
+    for (const widget of widgets) {
+      // Each active cable endpoint is keyboard-reachable. Radio arrow keys
+      // still give a direct path through every module, including unwired ones.
+      for (const jack of widget.card.querySelectorAll('.pb-jack')) jack.tabIndex = widget.radio.checked ? 0 : -1;
+    }
     copy.querySelector('span').textContent = 'Copy';
     connect();
     onChange?.({index, command, source, transform, output});
   }
   function loadPreset(n) {
+    if (origin) unplug();
     index = n;
     columns.forEach((column, i) => {
       const widget = column.find(item => item.name === presets[n][i + 1]);
@@ -157,15 +171,109 @@ export function initPatch(container, onChange) {
     emit();
   }
   presetSelect.addEventListener('change', () => loadPreset(Number(presetSelect.value)));
-  for (const {radio, args} of widgets) {
+  for (const {stage, face, radio, args} of widgets) {
     function activate() {
       radio.checked = true;
       presetSelect.value = '-1';
       emit();
     }
+    if (stage === 0) {
+      input?.bindSurface?.(face, () => { if (!radio.checked) activate(); });
+      face.setAttribute('aria-keyshortcuts', 'A S D F G H J K');
+      face.addEventListener('click', event => {
+        // Native label clicks move focus to the radio; keep pointer players on
+        // the playable surface so the next letter key can immediately sound.
+        if (event.detail > 0) {
+          event.preventDefault();
+          if (!radio.checked) activate();
+          face.focus({preventScroll:true});
+        }
+      });
+    }
     radio.addEventListener('change', activate);
     args.addEventListener('change', activate);
   }
+  // The same two sockets work with a pointer drag or with two taps / Enter.
+  // Capture stays on the first socket, so hit-test the destination at release.
+  const loose = rack.querySelector('.pb-loose');
+  let origin = null;
+  let dragStart = null;
+  let skipClick = false;
+  function jackStage(jack) { return Number(jack.closest('.pb-module').dataset.stage); }
+  function opposite(jack) {
+    return jack && origin && jackStage(jack) === jackStage(origin) + (origin.matches('.pb-out') ? 1 : -1)
+      && jack.matches(origin.matches('.pb-out') ? '.pb-in' : '.pb-out');
+  }
+  function cableTo(clientX, clientY) {
+    const r = rack.getBoundingClientRect(), b = origin.getBoundingClientRect();
+    const x = b.left + b.width/2 - r.left, y = b.top + b.height/2 - r.top;
+    const tx = clientX - r.left, ty = clientY - r.top;
+    const bend = (origin.matches('.pb-out') ? 1 : -1) * Math.max(12, Math.abs(tx-x)*.4);
+    loose.setAttribute('d', `M${x} ${y} C${x+bend} ${y} ${tx-bend} ${ty} ${tx} ${ty}`);
+  }
+  function unplug() {
+    origin = null;
+    dragStart = null;
+    rack.classList.remove('pb-patching');
+    loose.removeAttribute('d');
+    for (const jack of rack.querySelectorAll('.pb-jack')) {
+      jack.classList.remove('pb-pick','pb-target');
+      jack.tabIndex = jack.closest('.pb-module').querySelector('input').checked ? 0 : -1;
+    }
+  }
+  function startCable(jack) {
+    unplug();
+    origin = jack;
+    origin.classList.add('pb-pick');
+    rack.classList.add('pb-patching');
+    for (const candidate of rack.querySelectorAll('.pb-jack')) {
+      if (opposite(candidate)) { candidate.classList.add('pb-target'); candidate.tabIndex = 0; }
+    }
+    const b = jack.getBoundingClientRect();
+    cableTo(b.left+b.width/2+(jack.matches('.pb-out') ? 12 : -12), b.top+b.height/2+8);
+    status.textContent = 'Choose a socket in the adjacent column';
+  }
+  function finishCable(jack) {
+    if (!opposite(jack)) return false;
+    for (const end of [origin, jack]) end.closest('.pb-module').querySelector('input').checked = true;
+    unplug();
+    presetSelect.value = '-1';
+    emit();
+    status.textContent = 'Patch connected';
+    return true;
+  }
+  rack.addEventListener('pointerdown', event => {
+    const jack = event.target.closest('.pb-jack');
+    if (!jack || event.button !== 0) return;
+    skipClick = false;
+    if (origin === jack || opposite(jack)) return;
+    startCable(jack);
+    dragStart = [event.clientX,event.clientY];
+    jack.setPointerCapture(event.pointerId);
+    // The release of the starting tap should leave the socket selected.
+    skipClick = true;
+  });
+  rack.addEventListener('pointermove', event => {
+    if (origin && dragStart) cableTo(event.clientX,event.clientY);
+  });
+  rack.addEventListener('pointerup', event => {
+    if (!dragStart) return;
+    const moved = Math.hypot(event.clientX-dragStart[0],event.clientY-dragStart[1]) > 4;
+    dragStart = null;
+    if (moved && !finishCable(document.elementFromPoint(event.clientX,event.clientY)?.closest('.pb-jack'))) unplug();
+  });
+  rack.addEventListener('pointercancel', unplug);
+  rack.addEventListener('click', event => {
+    const jack = event.target.closest('.pb-jack');
+    if (!jack) { if (origin) unplug(); return; }
+    if (skipClick && event.detail !== 0) { skipClick = false; return; }
+    if (finishCable(jack)) return;
+    if (origin === jack) unplug(); else startCable(jack);
+  });
+  document.addEventListener('keydown', event => { if (origin && event.key === 'Escape') unplug(); });
+  document.addEventListener('pointerdown', event => {
+    if (origin && !rack.contains(event.target)) unplug();
+  });
   copy.addEventListener('click', async () => {
     clearTimeout(copyTimer);
     try {
@@ -183,20 +291,33 @@ export function initPatch(container, onChange) {
     copyTimer = setTimeout(() => { copy.querySelector('span').textContent = 'Copy'; status.textContent = ''; }, 1600);
   });
 
+  let lastState = {}, lastTime = 0;
+  let resizeFrame = 0;
   function sizeCanvases() {
+    resizeFrame = 0;
+    const scale = Math.min(window.devicePixelRatio || 1, 2);
     for (const panel of widgets) {
       const {canvas} = panel;
-      const scale = Math.min(window.devicePixelRatio || 1, 2);
-      panel.width = canvas.clientWidth;
-      panel.height = canvas.clientHeight;
-      canvas.width = Math.round(panel.width * scale);
-      canvas.height = Math.round(panel.height * scale);
+      const width = canvas.clientWidth, height = canvas.clientHeight;
+      const pixelsWide = Math.round(width * scale), pixelsHigh = Math.round(height * scale);
+      if (panel.width === width && panel.height === height && panel.scale === scale &&
+          canvas.width === pixelsWide && canvas.height === pixelsHigh) continue;
+      panel.width = width; panel.height = height; panel.scale = scale;
+      // Assigning even the current backing size clears the canvas and resets
+      // its context. Leave unchanged axes alone when only a card row grows.
+      if (canvas.width !== pixelsWide) canvas.width = pixelsWide;
+      if (canvas.height !== pixelsHigh) canvas.height = pixelsHigh;
       panel.ctx?.setTransform(scale, 0, 0, scale, 0, 0);
-      drawModule(panel, {}, 0);
+      const active = activeRoute.includes(panel);
+      drawModule(panel, active ? lastState : {}, active ? lastTime : 0, active);
     }
     connect();
   }
-  const resize = new ResizeObserver(sizeCanvases);
+  // Socket positions can move even when scopes keep their dimensions. Batch
+  // nested card and rack notifications outside the observer's layout pass.
+  const resize = new ResizeObserver(() => {
+    if (!resizeFrame) resizeFrame = requestAnimationFrame(sizeCanvases);
+  });
   resize.observe(rack);
   for (const {card} of widgets) resize.observe(card);
   loadPreset(0);
@@ -205,20 +326,35 @@ export function initPatch(container, onChange) {
   // continuous animation, regardless of how many widgets the rack contains.
   let previousRoute = [];
   const update = (state = {}, time = 0) => {
-    const route = selected();
+    lastState = state; lastTime = time;
+    const route = activeRoute;
     for (const widget of previousRoute) {
       if (!route.includes(widget)) drawModule(widget, {}, 0);
     }
-    for (const widget of route) drawModule(widget, state, time);
+    for (const widget of route) drawModule(widget, state, time, true);
+    // Keep selected routes visible in silence; moving highlights follow the
+    // actual before/after signal level rather than an always-running animation.
+    const flows = rack.querySelectorAll('.pb-current path');
+    for (let i = 0; i < flows.length; i++) {
+      const level = Math.min(1, Math.max(0, (i ? state.rms : state.sourceRms) || 0));
+      flows[i].style.opacity = String(Math.min(1, 3 * Math.sqrt(level)));
+      flows[i].style.strokeDashoffset = String(state.reducedMotion ? -.44 : -((time * (.6 + level)) % 1));
+    }
     previousRoute = route;
   };
   update({}, 0);
   return update;
 }
 
-function drawModule(panel, state, time) {
+function drawModule(panel, state, time, selected = false) {
   const {ctx, name, args, width, height} = panel;
   if (!ctx || !width || !height) return;
+  if (selected && state.sourceTones) {
+    drawSignal(panel, state, time);
+    return;
+  }
+  if (panel.readout.textContent) panel.readout.textContent = '';
+  if (panel.marks?.childElementCount) panel.marks.replaceChildren();
   const phase = state.reducedMotion ? 0 : time * 2;
   const isSource = panel.radio.name === 'stage-0';
   const tone = isSource ? state.sourceTones?.[0] : null;
@@ -298,4 +434,71 @@ function drawModule(panel, state, time) {
     }
   }
   ctx.restore();
+}
+
+function drawSignal(panel, state, time) {
+  const {ctx, canvas, width, height, stage, name, readout} = panel;
+  const before = stage === 0;
+  if (panel.marks) {
+    const contacts = ['Mouse','Touch','Keys','Scroll','Pen'].includes(state.kind) ? (state.points || []) : [];
+    const marks = panel.marks;
+    while (marks.childElementCount > contacts.length) marks.lastElementChild.remove();
+    contacts.forEach((point,i) => {
+      const mark = marks.children[i] || marks.appendChild(document.createElement('i'));
+      mark.style.left = (100 * point.x).toFixed(2) + '%';
+      mark.style.top = (100 * (1-point.y)).toFixed(2) + '%';
+    });
+  }
+  const wave = before ? state.sourceWave : stage === 1 ? state.transformedWave : state.outputWave;
+  const tones = before ? state.sourceTones : state.tones;
+  const rms = (before ? state.sourceRms : state.rms) || 0;
+  const loudest = tones?.reduce((winner,t) => !winner || t.level > winner.level ? t : winner, null);
+  const hz = loudest?.hz;
+  const pitch = rms > .0001 && hz ? Math.round(hz) + ' Hz' : '— Hz';
+  const decibels = rms > .0001 ? Math.round(20 * Math.log10(rms)) + ' dBFS' : '−∞ dBFS';
+  let reading = pitch + ' · ' + decibels;
+  if (stage === 1 && name === 'heartbeat') reading = (state.bpm ? Math.round(state.bpm) : '—') + ' BPM · ' + decibels;
+  if (before && state.sensorEnabled && state.sensorReading) reading = state.sensorReading;
+  if (stage === 2 && state.outputResponse?.readout) reading = state.outputResponse.readout;
+  if (readout.textContent !== reading) readout.textContent = reading;
+  if (stage === 2 && state.outputResponse) {
+    drawOutputPreview(canvas, name, state.outputResponse, time, state.reducedMotion);
+    return;
+  }
+  ctx.clearRect(0, 0, width, height);
+  ctx.strokeStyle = '#484846'; ctx.lineWidth = .75;
+  ctx.beginPath(); ctx.moveTo(0,height/2); ctx.lineTo(width,height/2);
+  for (let i=0; i<10; i++) {
+    const x = i * width / 10;
+    ctx.moveTo(x,height/2-2);ctx.lineTo(x,height/2+2);
+  }
+  ctx.stroke();
+  // Use the same time scale before and after a transform. A full audio buffer
+  // can contain hundreds of high-frequency cycles, obscuring pitch changes.
+  const fundamental = state.sourceTones?.find(t => t.hz > 0)?.hz || hz || 220;
+  const sweep = state.sourceRate < 1000 ? .9 : Math.max(.002, Math.min(.035, 3.5 / fundamental));
+  function trace(buffer, rate, stroke) {
+    if (!buffer?.length) return;
+    const data = buffer.subarray(Math.max(0,buffer.length - Math.max(2,Math.round(sweep * rate))));
+    ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.beginPath();
+    // Retain individual transients when mapping many signal samples to one
+    // pixel. The extrema are drawn in their original temporal order.
+    for (let x=0; x < Math.ceil(width); x++) {
+      const i = Math.floor(x * data.length / width);
+      const end = Math.min(data.length, Math.max(i+1, Math.floor((x+1)*data.length/width)));
+      let min = i, max = i;
+      for (let j=i+1; j<end; j++) {
+        if (data[j] < data[min]) min = j;
+        if (data[j] > data[max]) max = j;
+      }
+      const a = height * (.5 - .47 * Math.max(-1, Math.min(1,data[Math.min(min,max)])));
+      const b = height * (.5 - .47 * Math.max(-1, Math.min(1,data[Math.max(min,max)])));
+      if (!x) ctx.moveTo(x,a); else ctx.lineTo(x,a);
+      ctx.lineTo(x,b);
+    }
+    ctx.stroke();
+  }
+  // Overlay input in gray so gain, filtering and pitch changes stay visible.
+  if (stage === 1 && name) trace(state.sourceWave, state.sourceRate, '#898985');
+  trace(wave, before ? state.sourceRate : state.sampleRate, '#f5f5f0');
 }

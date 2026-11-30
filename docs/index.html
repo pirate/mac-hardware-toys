@@ -17,6 +17,7 @@
 <section id="instrument" aria-labelledby="title">
   <div class="headline"><h1 id="title">Mac Hardware Toys</h1>
     <div class="audio-controls"><button id="source-connect" class="control" hidden aria-pressed="false">Use microphone</button>
+    <button class="control" id="haptics" hidden aria-pressed="false">Vibration off</button>
     <button class="control sound" id="sound" aria-pressed="false"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="muted" d="m16 9 6 6m0-6-6 6"/><path class="playing" d="M16 8q5 4 0 8m3-11q8 7 0 14"/></svg><span>Sound off</span></button></div>
   </div>
   <div id="notice" role="status" hidden></div>
@@ -28,7 +29,106 @@
     <div class="scope-bottom"><div id="gestures"><span>↔ Pitch</span><span>↕ Volume</span><span class="key-hint"><kbd>A</kbd>–<kbd>K</kbd> Play</span></div><div class="reading mono"><span id="freq">— Hz</span><span id="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Signal level"></span></div></div>
   </div>
 </section>
-<section id="patch-bay" aria-labelledby="bay-title"><div class="section-title"><h2 id="bay-title">Patch bay</h2><span class="rule"></span><svg aria-hidden="true" viewBox="0 0 44 16" width="44" height="16"><path d="M0 8h10c5 0 5-6 9-6s5 12 10 12 3-6 8-6h7" fill="none" stroke="currentColor"/></svg></div><div id="patch"></div></section>
+<section id="patch-bay" aria-labelledby="bay-title"><div class="section-title"><h2 id="bay-title">Patch bay</h2><span class="rule"></span><svg aria-hidden="true" viewBox="0 0 44 16" width="44" height="16"><path d="M0 8h10c5 0 5-6 9-6s5 12 10 12 3-6 8-6h7" fill="none" stroke="currentColor"/></svg></div><div id="patch" class="pb"><div class="pb-rack">
+  <fieldset class="pb-column"><legend>Sources</legend>
+    <div class="pb-module" data-tool="trackpad-xy">
+      <span class="pb-name">trackpad-xy</span>
+      <select class="pb-param" aria-label="Source trackpad-xy arguments"><option value="">Default</option><option value="--low-hz 110 --high-hz 880">--low-hz 110 --high-hz 880</option><option value="--low-hz 220 --high-hz 1760">--low-hz 220 --high-hz 1760</option></select>
+    </div>
+    <div class="pb-module" data-tool="microphone">
+      <span class="pb-name">microphone</span>
+      <select class="pb-param" aria-label="Source microphone arguments"><option value="">Default</option></select>
+    </div>
+    <div class="pb-module" data-tool="accelerometer">
+      <span class="pb-name">accelerometer</span>
+      <select class="pb-param" aria-label="Source accelerometer arguments"><option value="">Default</option><option value="--axis x">--axis x</option><option value="--axis y">--axis y</option><option value="--axis z">--axis z</option></select>
+    </div>
+    <div class="pb-module" data-tool="ambient-light">
+      <span class="pb-name">ambient-light</span>
+      <select class="pb-param" aria-label="Source ambient-light arguments"><option value="">Default</option><option value="--low-hz 100 --high-hz 800">--low-hz 100 --high-hz 800</option></select>
+    </div>
+    <div class="pb-module" data-tool="gyroscope">
+      <span class="pb-name">gyroscope</span>
+      <select class="pb-param" aria-label="Source gyroscope arguments"><option value="">Default</option><option value="--axis roll">--axis roll</option><option value="--axis pitch">--axis pitch</option><option value="--axis yaw">--axis yaw</option></select>
+    </div>
+    <div class="pb-module" data-tool="lid-angle">
+      <span class="pb-name">lid-angle</span>
+      <select class="pb-param" aria-label="Source lid-angle arguments"><option value="">Default</option><option value="--low-hz 110 --high-hz 880">--low-hz 110 --high-hz 880</option></select>
+    </div>
+    <div class="pb-module" data-tool="sine">
+      <span class="pb-name">sine</span>
+      <select class="pb-param" aria-label="Source sine arguments"><option value="440">440</option><option value="110">110</option><option value="220">220</option><option value="880">880</option></select>
+    </div>
+    <div class="pb-module" data-tool="metronome">
+      <span class="pb-name">metronome</span>
+      <select class="pb-param" aria-label="Source metronome arguments"><option value="120">120</option><option value="60">60</option><option value="90">90</option><option value="150">150</option></select>
+    </div>
+  </fieldset>
+  <fieldset class="pb-column"><legend>Transformers</legend>
+    <div class="pb-module" data-tool="autotune">
+      <span class="pb-name">autotune</span>
+      <select class="pb-param" aria-label="Transformer autotune arguments"><option value="--scale pentatonic">--scale pentatonic</option><option value="--scale major">--scale major</option><option value="--scale minor">--scale minor</option><option value="--scale chromatic">--scale chromatic</option></select>
+    </div>
+    <div class="pb-module" data-tool="bandpass">
+      <span class="pb-name">bandpass</span>
+      <select class="pb-param" aria-label="Transformer bandpass arguments"><option value="400 4000">400 4000</option><option value="100 1000">100 1000</option><option value="1 40">1 40</option></select>
+    </div>
+    <div class="pb-module" data-tool="frequency-shift">
+      <span class="pb-name">frequency-shift</span>
+      <select class="pb-param" aria-label="Transformer frequency-shift arguments"><option value="2">2</option><option value="0.5">0.5</option><option value="1.5">1.5</option></select>
+    </div>
+    <div class="pb-module" data-tool="volume-shift">
+      <span class="pb-name">volume-shift</span>
+      <select class="pb-param" aria-label="Transformer volume-shift arguments"><option value="0.5">0.5</option><option value="1.5">1.5</option><option value="2">2</option></select>
+    </div>
+    <div class="pb-module" data-tool="metronome">
+      <span class="pb-name">metronome</span>
+      <select class="pb-param" aria-label="Transformer metronome arguments"><option value="">Default</option><option value="--min-bpm 60 --max-bpm 160">--min-bpm 60 --max-bpm 160</option></select>
+    </div>
+    <div class="pb-module" data-tool="heartbeat">
+      <span class="pb-name">heartbeat</span>
+      <select class="pb-param" aria-label="Transformer heartbeat arguments"><option value="">Default</option><option value="--interval 1">--interval 1</option></select>
+    </div>
+    <div class="pb-module" data-tool="mix">
+      <span class="pb-name">mix</span>
+      <select class="pb-param" aria-label="Transformer mix arguments"><option value="- &lt;(metronome 120)">- &lt;(metronome 120)</option><option value="- &lt;(sine 220)">- &lt;(sine 220)</option><option value="- &lt;(sine 440)">- &lt;(sine 440)</option></select>
+    </div>
+    <div class="pb-module" data-tool="">
+      <span class="pb-name">Bypass</span>
+      <select class="pb-param" aria-label="Transformer bypass arguments"><option value="">Direct</option></select>
+    </div>
+  </fieldset>
+  <fieldset class="pb-column"><legend>Outputs</legend>
+    <div class="pb-module" data-tool="speaker">
+      <span class="pb-name">speaker</span>
+      <select class="pb-param" aria-label="Output speaker arguments"><option value="">Default</option></select>
+    </div>
+    <div class="pb-module" data-tool="visualizer">
+      <span class="pb-name">visualizer</span>
+      <select class="pb-param" aria-label="Output visualizer arguments"><option value="">Default</option><option value="--fps 30">--fps 30</option><option value="--fps 60">--fps 60</option></select>
+    </div>
+    <div class="pb-module" data-tool="trackpad-vibration">
+      <span class="pb-name">trackpad-vibration</span>
+      <select class="pb-param" aria-label="Output trackpad-vibration arguments"><option value="">Default</option><option value="--level 0.5">--level 0.5</option></select>
+    </div>
+    <div class="pb-module" data-tool="keyboard-brightness">
+      <span class="pb-name">keyboard-brightness</span>
+      <select class="pb-param" aria-label="Output keyboard-brightness arguments"><option value="">Default</option><option value="--gain 2">--gain 2</option></select>
+    </div>
+    <div class="pb-module" data-tool="screen-brightness">
+      <span class="pb-name">screen-brightness</span>
+      <select class="pb-param" aria-label="Output screen-brightness arguments"><option value="">Default</option><option value="--gain 2">--gain 2</option></select>
+    </div>
+    <div class="pb-module" data-tool="capslock-light">
+      <span class="pb-name">capslock-light</span>
+      <select class="pb-param" aria-label="Output capslock-light arguments"><option value="">Default</option><option value="--threshold 0.2">--threshold 0.2</option></select>
+    </div>
+    <div class="pb-module" data-tool="fan-speed">
+      <span class="pb-name">fan-speed</span>
+      <select class="pb-param" aria-label="Output fan-speed arguments"><option value="">Default</option><option value="--alternate">--alternate</option></select>
+    </div>
+  </fieldset>
+</div></div></section>
 </main>
 <footer><div class="wrap foot"><span class="identity"><img src="./mark.svg" width="26" height="26" alt=""> mac-hardware-toys</span><button id="install" title="Copy install command" aria-label="Copy uv tool install mac-hardware-toys"><span class="prompt">$</span> uv tool install mac-hardware-toys <span class="copy-icon" aria-hidden="true">⧉</span></button><a href="https://github.com/pirate/mac-hardware-toys#readme">README ↗</a></div></footer>
 <script type="module" src="./main.js"></script>

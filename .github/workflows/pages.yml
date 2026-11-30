@@ -1,0 +1,49 @@
+name: GitHub Pages
+on:
+  push:
+    branches: [master]
+    paths: ['docs/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build playground
+        run: |
+          mkdir site
+          cp -r docs/fonts docs/mark.svg site/
+          npx --yes esbuild@0.28.2 docs/main.js --bundle --format=iife --target=es2022 --minify --outfile="$RUNNER_TEMP/playground.js"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          # Ship the rack and the code that operates it in the same response.
+          # An existing tab can then reload through the Pages cache without
+          # combining HTML and modules from different releases.
+          page = Path('docs/index.html').read_text()
+          script = Path(os.environ['RUNNER_TEMP'], 'playground.js').read_text()
+          page = page.replace('<script type="module" src="./main.js"></script>', f'<script type="module">{script}</script>')
+          for name in ('style', 'patch'):
+              css = Path(f'docs/{name}.css').read_text()
+              page = page.replace(f'<link rel="stylesheet" href="./{name}.css">', f'<style>{css}</style>')
+          Path('site/index.html').write_text(page)
+          PY
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - name: Deploy
+        id: deploy
+        uses: actions/deploy-pages@v5

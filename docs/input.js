@@ -1,3 +1,4 @@
+import { size, rms, Oscillators, pulse, clickWave, bandGain, filter, resample, MotionHistory, Beats, shiftMotion, motionPitch } from './processing.js';
 import { sensorAvailable, cameraLight, connectSensor, sensorPoint, sensorErrorMessage } from './sensors.js';
 
 // The browser supplies positions in the interaction surface. Keep contacts by ID
@@ -26,13 +27,18 @@ function patchOptions(command) {
     return i >= 0 && Number.isFinite(Number(tokens[i + offset])) ? Number(tokens[i + offset]) : fallback;
   };
   const root = String(flag('--root', 'C'));
+  const [sourceCommand] = command.split('|');
+  const mixInput = command.match(/<\((sine|metronome)\s+([\d.]+)\)/);
+  const inputArgs = sourceCommand.trim().split(/\s+/);
   return {
     low: +flag('--low-hz', 500), high: +flag('--high-hz', 5000),
-    axis: flag('--axis', null), sine: arg('sine', 440), bpm: arg('metronome', 120),
+    axis: flag('--axis', null), sine: arg('sine', 440),
     shift: arg('frequency-shift', 1.5), gain: arg('volume-shift', 2),
     lowCut: arg('bandpass', 100), highCut: arg('bandpass', 2000, 2),
-    mixSine: Number(command.match(/<\(sine\s+([\d.]+)/)?.[1] ?? 0),
-    outputGain: +flag('--gain', 1), motorLevel: +flag('--level', 1), threshold: +flag('--threshold', 0.1),
+    sourceRate: +(sourceCommand.match(/--rate(?:=|\s+)([\d.]+)/)?.[1] ?? 0),
+    sineAmp: +flag('--amp', .2), sourceBeat: inputArgs[0]==='metronome' ? Number(inputArgs[1]) || 120 : 120,
+    mixSource: mixInput?.[1] || 'metronome', mixValue: Number(mixInput?.[2] ?? 120),
+    minBpm: +flag('--min-bpm', 90), maxBpm: +flag('--max-bpm', 170),
     scale: scales[flag('--scale', 'major')] ?? scales.major,
     strength: +flag('--strength', 1),
     root: (roots[root[0]?.toUpperCase()] ?? 0) + (root[1] === '#' ? 1 : root[1] === 'b' ? -1 : 0),
@@ -67,8 +73,10 @@ function micMonitor(ctx, source, master) {
   const dry = ctx.createGain(), wet = ctx.createGain();
   const taps = [];
   dry.gain.value = wet.gain.value = 0;
-  source.connect(highpass).connect(lowpass).connect(dry).connect(master);
-  wet.connect(master);
+  const monitor = ctx.createAnalyser();
+  monitor.fftSize = 4096; monitor.smoothingTimeConstant = 0.15;
+  source.connect(highpass).connect(lowpass).connect(dry).connect(monitor);
+  wet.connect(monitor); monitor.connect(master);
   lfo.buffer = cycle; lfo.loop = true; lfo.connect(split);
   for (let i = 0; i < 2; i++) {
     const ramp = cycle.getChannelData(2 * i), envelope = cycle.getChannelData(2 * i + 1);
@@ -85,6 +93,7 @@ function micMonitor(ctx, source, master) {
   }
   lfo.start();
   return {
+    analyser: monitor,
     update(enabled, transform, ratio, options) {
       const time = ctx.currentTime;
       const amplitude = enabled ? (transform === 'volume-shift' ? options.gain : transform === 'mix' ? 0.5 : 1) : 0;
@@ -104,7 +113,7 @@ function micMonitor(ctx, source, master) {
       lfo.playbackRate.setTargetAtTime(Math.abs(1 - ratio) * cycle.duration / windowSeconds, time, 0.015);
     },
     close() {
-      lfo.stop(); lfo.disconnect(); split.disconnect();
+      monitor.disconnect(); lfo.stop(); lfo.disconnect(); split.disconnect();
       for (const { tap, depth, crossfade } of taps) { tap.disconnect(); depth.disconnect(); crossfade.disconnect(); }
       highpass.disconnect(); lowpass.disconnect(); dry.disconnect(); wet.disconnect();
     },
@@ -124,43 +133,63 @@ export function initInput(surface, onChange) {
   let x = 0.5, y = 0.5, frequency = 440;
   let frame = 0, alive = true;
   let audio, master, mic, micRequest = 0, soundRequest = 0, sound = false;
-  let started = performance.now(), transient;
+  let started = performance.now(), detectorStarted = started, transient, manual;
+  let motion = new MotionHistory(), detector = new Beats();
+  let lastTick = 0, motionBaseline = null, motionFrequency=0, nextMotionEstimate=0;
+  const sourceOsc = new Oscillators(), resultOsc = new Oscillators(), sideOsc = new Oscillators();
+  const boundSurfaces = new Map();
   let sensorRequest, reading = null, sensorError = '', preferCamera = false;
 
   function wake() {
     if (!frame && alive && !document.hidden) frame = requestAnimationFrame(tick);
   }
 
-  function coords(event) {
-    const rect = surface.getBoundingClientRect();
+  function coords(event, element) {
+    const rect = element.getBoundingClientRect();
     return { x: clamp((event.clientX - rect.left) / (rect.width || 1)),
              y: clamp(1 - (event.clientY - rect.top) / (rect.height || 1)) };
   }
 
   function input(id, position, kind, sustained, hz) {
-    const old = contacts.get(id);
+    const old = contacts.get(id) ?? (transient?.id === id ? transient : null);
     x = position.x; y = position.y;
-    const speed = old ? Math.hypot(x - old.x, y - old.y) * 1000 / Math.max(8, performance.now() - old.time) : 0;
-    const point = { id, x, y, kind, sustained, hz, time: performance.now(), speed };
+    const dt = old ? Math.max(8, performance.now()-old.time)/1000 : .04;
+    const dx = old ? clamp((x-old.x)/dt, -1, 1) : x-.5;
+    const dy = old ? clamp((y-old.y)/dt, -1, 1) : y-.5;
+    const point = { id, x, y, kind, sustained, hz, time: performance.now(), dx, dy,
+                    tap: !old && sustained };
+    if (['lid-angle','ambient-light','gyroscope'].includes(patch.source)) manual = point;
     if (sustained) { contacts.set(id, point); transient = null; }
     else transient = point;
     wake();
   }
 
-  on(surface, 'pointerdown', event => {
-    if (editable(event.target) || event.button !== 0) return;
-    surface.setPointerCapture?.(event.pointerId);
-    input(event.pointerId, coords(event), event.pointerType === 'touch' ? 'Touch' : 'Mouse', true);
-  });
-  on(surface, 'pointermove', event => {
-    if (editable(event.target) && !contacts.has(event.pointerId)) return;
-    if (!contacts.has(event.pointerId) && event.pointerType === 'touch') return;
-    input(event.pointerId, coords(event), event.pointerType === 'touch' ? 'Touch' : 'Mouse', contacts.has(event.pointerId));
-  });
-  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-    on(surface, name, event => { contacts.delete(event.pointerId); wake(); });
+  function bindSurface(element, onActivate) {
+    const previous = boundSurfaces.get(element);
+    previous?.unsub();
+    const local = new AbortController();
+    const unsub=()=>{local.abort();boundSurfaces.delete(element);};
+    boundSurfaces.set(element,{onActivate,unsub});
+    const listen=(type, f)=>element.addEventListener(type,f,{signal:local.signal});
+    listen('pointerdown', event => {
+      if (editable(event.target) || event.button !== 0) return;
+      onActivate?.();
+      element.setPointerCapture?.(event.pointerId);
+      input(event.pointerId, coords(event, element), event.pointerType === 'touch' ? 'Touch' : 'Mouse', true);
+    });
+    listen('pointermove', event => {
+      if (element.dataset.inputActive === 'false' && !contacts.has(event.pointerId)) return;
+      if (editable(event.target) && !contacts.has(event.pointerId)) return;
+      if (!contacts.has(event.pointerId) && event.pointerType === 'touch') return;
+      input(event.pointerId, coords(event, element), event.pointerType === 'touch' ? 'Touch' : 'Mouse', contacts.has(event.pointerId));
+    });
+    for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      listen(name, event => { contacts.delete(event.pointerId); wake(); });
+    }
+    listen('pointerleave', () => { if (transient?.kind === 'Mouse') transient = null; wake(); });
+    return unsub;
   }
-  on(surface, 'pointerleave', () => { if (transient?.kind === 'Mouse') transient = null; wake(); });
+  bindSurface(surface);
   on(window, 'wheel', event => {
     if (event.defaultPrevented || event.ctrlKey || editable(event.target)) return;
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1;
@@ -170,11 +199,19 @@ export function initInput(surface, onChange) {
     // Leave text entry and native select/typeahead alone. Letter keys can still
     // play immediately after the visitor enables sound with a button.
     const target = event.target;
-    if (target instanceof Element && (target.isContentEditable || target.closest('input, textarea, select, [role="combobox"]'))) return;
+    if (target instanceof Element && (target.isContentEditable || target.closest('input:not([type="radio"]):not([type="checkbox"]), textarea, select, [role="combobox"]'))) return;
     if (event.repeat || event.metaKey || event.altKey || event.ctrlKey || event.isComposing) return;
     const index = keys.indexOf(event.key.toLowerCase());
     if (index < 0 || event.key.length !== 1) return;
-    input('key' + index, { x: (index + 0.5) / keys.length, y: event.shiftKey ? 0.95 : 0.72 }, 'Keys', true, toHz(60 + notes[index]));
+    for (const [element, binding] of boundSurfaces) if (element.contains(target)) { binding.onActivate?.(); break; }
+    const fraction = (index + 0.5) / keys.length;
+    let position = { x: fraction, y: event.shiftKey ? 0.95 : 0.72 };
+    if (['lid-angle', 'ambient-light'].includes(patch.source) || (patch.source === 'gyroscope' && options.axis === 'pitch')) position.y = fraction;
+    if (patch.source === 'gyroscope' && options.axis === 'yaw') {
+      const angle = fraction * Math.PI * 2;
+      position = { x: .5+.4*Math.cos(angle), y:.5+.4*Math.sin(angle) };
+    }
+    input('key' + index, position, 'Keys', true, toHz(60 + notes[index]));
   });
   on(window, 'keyup', event => {
     const index = keys.indexOf(event.key.toLowerCase());
@@ -196,6 +233,7 @@ export function initInput(surface, onChange) {
   function release(id) {
     const voice = voices.get(id);
     const t = audio.currentTime;
+    voice.gain.gain.cancelScheduledValues(t);
     voice.gain.gain.setTargetAtTime(0, t, 0.012);
     voice.osc.stop(t + 0.075);
     voices.delete(id);
@@ -207,28 +245,55 @@ export function initInput(surface, onChange) {
     const playing = new Set();
     const liveVoice = tones.find(tone => tone.id === 'mic') ?? null;
     const monitorMic = liveVoice && patch.transform !== 'metronome';
-    if (mic) mic.monitor.update(audible && monitorMic, patch.transform,
+    if (mic) mic.monitor.update(Boolean(monitorMic), patch.transform,
       monitorMic ? clamp(liveVoice.hz / mic.hz, 0.125, 8) : 1, options);
-    // One gain envelope per contact avoids clicks at note-on/off. Dividing the
-    // mix by its summed peak keeps chords at a comfortable listening level.
-    const divisor = Math.max(1, tones.reduce((sum, tone) => sum + tone.level, 0));
+    // Each voice keeps its envelope when another finger is added or lifted.
+    // Source normalization already happened before any downstream gain effect.
     if (audible) for (const tone of tones) {
-      if (tone.level < 0.002 || (tone.id === 'mic' && monitorMic)) continue;
+      if ((!tone.period && Math.abs(tone.level) < 0.0002) || (tone.id === 'mic' && monitorMic)) continue;
       playing.add(tone.id);
       let voice = voices.get(tone.id);
       if (!voice) {
-        const osc = audio.createOscillator();
+        const osc = tone.hz ? audio.createOscillator() : audio.createConstantSource();
         const gain = audio.createGain();
         gain.gain.value = 0;
-        osc.frequency.value = tone.hz;
+        if (osc.frequency) osc.frequency.value = tone.hz;
+        else osc.offset.value = 1;
         osc.connect(gain); gain.connect(master);
         osc.onended = () => { osc.disconnect(); gain.disconnect(); };
         osc.start();
         voice = { osc, gain };
         voices.set(tone.id, voice);
       }
-      voice.osc.frequency.setTargetAtTime(tone.hz, audio.currentTime, 0.009);
-      voice.gain.gain.setTargetAtTime(tone.level / divisor, audio.currentTime, 0.012);
+      voice.osc.frequency?.setTargetAtTime(tone.hz, audio.currentTime, 0.009);
+      const amp = voice.gain.gain;
+      if (tone.period && tone.elapsed >= 0) {
+        // Schedule the next click on the audio clock. A late animation frame
+        // must not swallow a 35 ms pulse, especially while scrolling the rack.
+        const index = Math.floor(tone.elapsed / tone.period);
+        const stamp = [index, tone.period, tone.gain ?? 1].join('/');
+        const reanchored = tone.elapsed < (voice.lastElapsed ?? 0);
+        voice.lastElapsed = tone.elapsed;
+        if (voice.schedule !== stamp || reanchored) {
+          voice.schedule = stamp;
+          const t = audio.currentTime;
+          const phase = tone.elapsed % tone.period;
+          const next = t + tone.period - phase;
+          const gain = tone.gain ?? 1;
+          amp.cancelScheduledValues(t);
+          amp.setValueAtTime(tone.level, t);
+          if (phase < .035) {
+            amp.setTargetAtTime(0, t, .01155);
+            amp.setValueAtTime(0, t + .035 - phase);
+          }
+          amp.setValueAtTime(gain * ((index+1)%4===0 ? 1 : .8), next);
+          amp.setTargetAtTime(0, next, .01155);
+          amp.setValueAtTime(0, next+.035);
+        }
+      } else {
+        if (voice.schedule) { amp.cancelScheduledValues(audio.currentTime); voice.schedule = ''; }
+        amp.setTargetAtTime(tone.level, audio.currentTime, 0.012);
+      }
     }
     for (const id of voices.keys()) if (!playing.has(id)) release(id);
     master.gain.setTargetAtTime(audible ? 0.09 : 0, audio.currentTime, 0.012);
@@ -236,10 +301,11 @@ export function initInput(surface, onChange) {
 
   function readMic() {
     mic.analyser.getByteTimeDomainData(mic.wave);
+    mic.analyser.getFloatTimeDomainData(mic.sourcePcm);
     let sum = 0;
     for (const sample of mic.wave) sum += ((sample - 128) / 128) ** 2;
-    const level = clamp(3 * Math.sqrt(sum / mic.wave.length));
-    if (level > 0.015) {
+    const level = clamp(Math.SQRT2 * Math.sqrt(sum / mic.wave.length));
+    if (level > 0.002) {
       mic.analyser.getFloatFrequencyData(mic.spectrum);
       const step = audio.sampleRate / mic.analyser.fftSize;
       let peak = Math.ceil(60 / step);
@@ -257,62 +323,145 @@ export function initInput(surface, onChange) {
   function tick(time) {
     frame = 0;
     const now = (time - started) / 1000;
-    const beat = Math.exp(-((now * options.bpm / 60) % 1) * 16);
+    const dt = Math.max(.001, Math.min(.1, (time-lastTick)/1000)); lastTick=time;
     const points = [...contacts.values()];
     if (!points.length && transient) {
       const weight = clamp(1 - (time - transient.time - 160) / 420);
       if (weight > 0) points.push({ ...transient, weight });
       else transient = null;
     }
-    if (patch.source === 'microphone' && mic) points.splice(0, points.length, readMic());
     const measurement = reading && sensorPoint(reading, options.axis);
+    const liveMic = patch.source === 'microphone' && !!mic;
+    if (liveMic) points.splice(0, points.length, readMic());
     if (measurement) points.splice(0, points.length, measurement);
-    const generated = ['sine', 'metronome'].includes(patch.source);
-    if (!points.length && generated) {
-      points.push({ id: 'generated', x, y: patch.source === 'sine' ? 0.45 : beat, kind: patch.source === 'sine' ? 'Sine' : 'Beat' });
-    }
+    const latched = ['lid-angle','ambient-light','gyroscope'].includes(patch.source);
+    if (!points.length && latched) points.push(manual ?? {id:'preview', x:.5, y:.5, kind:'Preview'});
+    const generated = ['sine','metronome'].includes(patch.source);
+    if (generated) points.splice(0,points.length,{id:'generator',x:.5,
+      y:patch.source==='sine' ? options.sineAmp : pulse(now,60/options.sourceBeat),
+      kind:patch.source==='sine' ? 'Sine' : 'Beat'});
+    const acceleration = patch.source === 'accelerometer';
+    const sourceRate = acceleration ? 60 : liveMic ? (options.sourceRate || audio.sampleRate) :
+      patch.source==='sine' ? 48000 : patch.source==='metronome' ? 44100 : 24000;
+    let sampleRate = sourceRate;
     const sourceTones = [];
-    const tones = points.map(p => {
-      let hz = p.hz ?? options.low + p.x * (options.high - options.low);
-      let level = p.level ?? p.y * 0.7;
-      if (patch.source === 'sine') { hz = p.hz ?? options.sine; level = 0.45; }
-      if (p.id !== 'sensor' && patch.source === 'accelerometer') {
-        level = clamp(0.12 + (p.speed ?? 0) + level * 0.45);
-        hz = 60 + 550 * level;
+    let scalar=0;
+    for (const point of points) {
+      let hz = point.hz ?? options.low + point.x * (options.high-options.low);
+      let level = (point.level ?? point.y*.7) * (point.weight ?? 1);
+      if (acceleration) {
+        if (measurement) scalar=measurement.sample;
+        else {
+          // A tap injects an impulse normal to the pad. A drag supplies signed
+          // in-plane motion. Holding still lets the simulated acceleration decay.
+          const fall = Math.exp(-Math.max(0,time-point.time)/110);
+          const normal = point.tap ? 1 : (point.dx ?? 0) + (point.dy ?? 0);
+          const axes = {x:point.dx ?? 0, y:point.dy ?? 0, z:clamp(normal,-1,1)};
+          const val = axes[options.axis] ?? Math.hypot(axes.x,axes.y,axes.z);
+          scalar = clamp(scalar+val*fall,-1,1);
+        }
+        continue;
       }
-      if (p.id !== 'sensor' && patch.source === 'gyroscope') hz = options.low + (1 - p.x) * (options.high - options.low);
-      if (patch.source === 'lid-angle' || patch.source === 'ambient-light') hz = options.low + p.y * (options.high - options.low);
-      if (patch.source === 'metronome') { hz = 1200; level = beat; }
-      sourceTones.push({ hz, level: clamp(level * (p.weight ?? 1)) });
-      if (patch.transform === 'metronome') { hz = 1200; level = beat; }
-      if (patch.transform === 'autotune') hz = snap(hz, options);
-      if (patch.transform === 'frequency-shift') hz *= options.shift;
-      if (patch.transform === 'volume-shift') level *= options.gain;
-      if (patch.transform === 'bandpass' && (hz < options.lowCut || hz > options.highCut)) level *= 0.12;
-      if (patch.transform === 'mix') level *= 0.5;
-      if (patch.transform === 'heartbeat') level *= 0.35 + 0.65 * Math.exp(-((now * 1.3) % 1) * 10);
-      return { id: p.id, hz: clamp(hz, 1, 16000), level: clamp(level * (p.weight ?? 1)) };
-    });
-    if (patch.transform === 'mix') {
-      tones.push({ id: 'mix', hz: options.mixSine || 1200, level: options.mixSine ? 0.2 : beat * 0.5 });
-      if (!points.length) points.push({ x, y: options.mixSine ? 0.2 : beat, kind: options.mixSine ? 'Sine' : 'Beat' });
+      if (latched) {
+        let v = point.y;
+        if (measurement) v=measurement.y;
+        else if (patch.source==='gyroscope') {
+          const angles={roll:point.x,pitch:point.y,yaw:(Math.atan2(point.y-.5,point.x-.5)/(Math.PI*2)+1)%1};
+          v=angles[options.axis ?? 'roll'];
+        }
+        hz=options.low+v*(options.high-options.low); level=.02+.68*v;
+      }
+      if (patch.source==='sine') { hz=options.sine; level=options.sineAmp; }
+      if (patch.source==='metronome') { hz=1200; level=pulse(now,60/options.sourceBeat); }
+      const t = {id:point.id,hz,level};
+      if (patch.source === 'metronome') { t.period=60/options.sourceBeat; t.elapsed=now; }
+      sourceTones.push(t);
     }
-    const loudest = tones.reduce((best, tone) => !best || tone.level > best.level ? tone : best, null);
-    if (loudest) frequency = loudest.hz;
-    let level = clamp(Math.hypot(...tones.map(tone => tone.level)) * options.outputGain);
-    if (patch.output === 'capslock-light') level = Number(level >= options.threshold);
-    if (patch.output === 'trackpad-vibration') {
-      level *= options.motorLevel;
-      frequency = clamp(frequency, 100, 4000);
+    if (patch.source==='trackpad-xy') {
+      const sum=sourceTones.reduce((v,t)=>v+t.level,0);
+      if (sum>1) for (const t of sourceTones) t.level/=sum;
     }
-    const last = points.at(-1);
-    onChange({ micWave: mic?.wave ?? null, sourceTones, sensorSample: measurement?.sample ?? null,
-               sensorReading: measurement?.label ?? '', sensorEnabled: Boolean(measurement), sensorError,
-               x: last?.x ?? x, y: last?.y ?? y, frequency, level, active: !!last,
-               points: points.map(({ x, y }) => ({ x, y })), kind: last?.kind ?? 'Idle',
-               micEnabled: mic?.stream.getAudioTracks().some(track => track.readyState === 'live') ?? false, patch: patch.index });
+    if (acceleration) sourceTones.push({id:'motion',hz:0,level:scalar});
+    const sourceWave = liveMic ? resample(mic.sourcePcm,audio.sampleRate,sourceRate) :
+      acceleration ? motion.update(now,scalar) : patch.source==='metronome' ?
+      clickWave(now,60/options.sourceBeat,1200,sourceRate) : sourceOsc.render(sourceTones,now,sourceRate);
+    if (acceleration && now>=nextMotionEstimate) {
+      motionFrequency=motionPitch(sourceWave,sourceRate);
+      nextMotionEstimate=now+.2;
+    }
+    const sourceRms = rms(acceleration ? sourceWave.subarray(size-3) : sourceWave);
+    if (motionBaseline === null) motionBaseline=scalar;
+    motionBaseline += (1-Math.exp(-dt*3))*(scalar-motionBaseline);
+    const measure = acceleration ? Math.abs(scalar-motionBaseline) : sourceRms;
+    const isHeart = patch.transform==='heartbeat';
+    const rhythm = detector.update(now,measure,isHeart ? 50 : options.minBpm,isHeart ? 200 : options.maxBpm);
+    let tones = sourceTones.map(t=>({...t}));
+    let transformedWave = sourceWave;
+    const transform = patch.transform;
+    if (transform==='metronome') {
+      const amp=time-detectorStarted>=3000 ? pulse(rhythm.elapsed,rhythm.period) : 0;
+      const elapsed=time-detectorStarted>=3000 ? rhythm.elapsed : -1;
+      tones=[{id:'follow',hz:Math.min(1200, .45*sourceRate),level:amp,period:elapsed>=0 ? rhythm.period : 0,elapsed}];
+      transformedWave=clickWave(elapsed,rhythm.period,tones[0].hz,sourceRate);
+    } else if (transform==='autotune' || transform==='frequency-shift') {
+      for (const t of tones) if (t.hz) t.hz=clamp(transform==='autotune' ? snap(t.hz,options) : t.hz*options.shift,0,sourceRate*.48);
+      if (!liveMic && !acceleration) transformedWave = patch.source==='metronome' ?
+        clickWave(now,60/options.sourceBeat,tones[0].hz,sourceRate) : resultOsc.render(tones,now,sourceRate);
+      if (acceleration) {
+        // Estimate periodic motion from actual repeated onsets. A stationary
+        // acceleration remains DC; pitch correction has no note to move.
+        const motionHz=motionFrequency;
+        const ratio=transform==='frequency-shift' ? options.shift : motionHz ? snap(motionHz,options)/motionHz : 1;
+        transformedWave=shiftMotion(sourceWave,ratio,sourceRate,now);
+        tones[0].level=transformedWave[size-1];
+      }
+    } else if (transform==='volume-shift') {
+      for (const t of tones) { t.level *= options.gain; t.gain=options.gain; }
+      transformedWave=sourceWave.map(v=>v*options.gain);
+    } else if (transform==='bandpass') {
+      for (const t of tones) { t.gain=bandGain(t.hz,options.lowCut,options.highCut,sourceRate); t.level*=t.gain; }
+      transformedWave=filter(sourceWave,options.lowCut,options.highCut,sourceRate);
+      if (acceleration) tones[0].level=transformedWave[size-1];
+    }
+    // Heartbeat estimates BPM on a side channel; its piped samples pass
+    // through unchanged. A metronome transformer waits for measured onsets.
+    let sideTone;
+    if (transform==='mix') {
+      const sine=options.mixSource==='sine';
+      const sideRate=sine ? 48000 : 44100;
+      sampleRate=Math.max(sourceRate,sideRate);
+      sideTone={id:'mix',hz:sine ? options.mixValue : 1200,
+        level:sine ? .1 : pulse(now,60/options.mixValue)*.5};
+      if (!sine) { sideTone.period=60/options.mixValue; sideTone.elapsed=now; sideTone.gain=.5; }
+      for (const t of tones) { t.level*=.5; t.gain=.5; }
+      tones.push(sideTone);
+      const sideWave=sine ? sideOsc.render([sideTone],now,sampleRate) : clickWave(now,60/options.mixValue,1200,sampleRate,.5);
+      const primary=resample(sourceWave,sourceRate,sampleRate);
+      transformedWave=primary.map((v,i)=>v*.5+sideWave[i]);
+    }
     play(tones);
-    if (points.length || mic || generated) wake();
+    if (liveMic && ['frequency-shift','autotune','bandpass'].includes(transform)) {
+      // Meter the processed audio graph even when the speaker monitor is muted.
+      mic.monitor.analyser.getFloatTimeDomainData(mic.processedPcm);
+      transformedWave=resample(mic.processedPcm,audio.sampleRate,sampleRate);
+    }
+    const recent = acceleration && sampleRate===sourceRate ? transformedWave.subarray(size-3) : transformedWave;
+    const level=rms(recent);
+    const loudest=tones.reduce((best,t)=>!best || Math.abs(t.level)>Math.abs(best.level) ? t : best,null);
+    let signalHz=loudest?.hz ?? 0;
+    if (acceleration && !signalHz && motionFrequency) {
+      signalHz=transform==='frequency-shift' ? motionFrequency*options.shift :
+               transform==='autotune' ? snap(motionFrequency,options) : motionFrequency;
+    }
+    frequency=level>0.0001 ? signalHz : 0;
+    const last=points.at(-1);
+    onChange({ micWave:mic?.wave ?? null, sourceTones, tones, sourceWave, transformedWave, outputWave:transformedWave,
+      sourceRate, sampleRate, sourceRms, rms:level, bpm:rhythm.bpm, beat:rhythm.beat, sensorSample:measurement?.sample ?? (acceleration ? scalar : null),
+      sensorReading:measurement?.label ?? '', sensorEnabled:Boolean(measurement), sensorError,
+      x:last?.x ?? x, y:last?.y ?? y, frequency, level:clamp(level), active:level>.0001,
+      points:points.map(({x,y})=>({x,y})), kind:last?.kind ?? (sideTone ? 'Mix' : 'Idle'),
+      micEnabled:mic?.stream.getAudioTracks().some(track=>track.readyState==='live') ?? false, patch:patch.index });
+    if (points.length || mic || generated || sideTone || rhythm.bpm || (acceleration && sourceRms>.0001)) wake();
   }
 
   function stopSensor() {
@@ -339,7 +488,7 @@ export function initInput(surface, onChange) {
     else wake();
   });
   const api = {
-    sensorAvailable,
+    bindSurface, sensorAvailable,
     sensorLabel(source) {
       return cameraLight(source, preferCamera) ? 'Use camera light' : source === 'ambient-light' ? 'Use light sensor' : 'Use motion sensor';
     },
@@ -389,29 +538,42 @@ export function initInput(surface, onChange) {
       await ctx.resume();
       // Voice-call processing treats sustained musical notes as noise.
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        audio: { ...(options.sourceRate ? {sampleRate:{ideal:options.sourceRate}} : {}), echoCancellation: false, noiseSuppression: false, autoGainControl: false },
       });
       // A permission prompt can finish after the visitor has selected another
       // source. Release that device immediately, even if the caller is gone.
       if (micRequest !== request || !alive) { stream.getTracks().forEach(track => track.stop()); return false; }
       const analyser = ctx.createAnalyser();
-      analyser.fftSize = 2048; analyser.smoothingTimeConstant = 0.2;
+      analyser.fftSize = 4096; analyser.smoothingTimeConstant = 0.2;
       const source = ctx.createMediaStreamSource(stream); source.connect(analyser);
-      mic = { source, stream, analyser, hz: 440, monitor: micMonitor(ctx, source, master), wave: new Uint8Array(analyser.fftSize), spectrum: new Float32Array(analyser.frequencyBinCount) };
+      mic = { source, stream, analyser, hz: 440, sourcePcm:new Float32Array(4096), processedPcm:new Float32Array(4096), monitor: micMonitor(ctx, source, master), wave: new Uint8Array(analyser.fftSize), spectrum: new Float32Array(analyser.frequencyBinCount) };
       stream.getAudioTracks()[0]?.addEventListener('ended', () => { if (mic?.stream === stream) { stopMic(); wake(); } }, { once: true });
       wake();
       return true;
     },
     setPatch(next) {
       if (next.source !== 'microphone') stopMic();
-      if (next.source !== patch.source) stopSensor();
+      if (next.command === patch.command && next.index === patch.index) return;
+      if (next.source !== patch.source) {
+        stopSensor(); contacts.clear(); transient=null; manual=null;
+      }
+      const oldStages = patch.command.split('|').map(s => s.trim());
+      const newStages = next.command.split('|').map(s => s.trim());
+      const sourceChanged = oldStages[0] !== newStages[0];
+      if (sourceChanged) {
+        started = performance.now(); nextMotionEstimate = 0;
+        motion = new MotionHistory(); motionBaseline = null; motionFrequency = 0;
+      }
+      if (sourceChanged || next.transform !== patch.transform || (next.transform && oldStages[1] !== newStages[1])) {
+        detector.reset(); detectorStarted = performance.now();
+      }
       patch = { ...patch, ...next };
       options = patchOptions(patch.command);
-      started = performance.now();
       wake();
     },
     destroy() {
       alive = false; soundRequest++; listeners.abort();
+      for (const binding of boundSurfaces.values()) binding.unsub();
       stopSensor(); stopMic(); clear(); cancelAnimationFrame(frame); audio?.close();
     }
   };

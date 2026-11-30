@@ -99,18 +99,37 @@ export function drawWave(canvas, state = {}, timeSeconds = 0) {
     const amplitude = h * (0.16 + 0.035 * view.y + 0.042 * view.energy);
     const frequency = clamp(number(state.frequency, 440), 20, 16000);
     const overtone = 2.1 + 0.23 * Math.log2(frequency / 440);
+    // Lock the oscilloscope to a rising zero crossing so a sustained note
+    // holds still. Keep a fixed time span so an octave actually doubles the
+    // number of crests, while motion data uses its slower sensor time scale.
+    const samples = state.played ? state.transformedWave : null;
+    const rate = state.sampleRate || 24000;
+    const span = samples ? Math.min(samples.length - 2, rate * (rate <= 200 ? 3 : .005)) : 0;
+    let start = 0;
+    if (samples) {
+        const limit = Math.max(0, samples.length - Math.ceil(span) - 2);
+        for (let i = limit; i > 0; i--) {
+            if (samples[i] <= 0 && samples[i+1] > 0) { start = i; break; }
+        }
+    }
+    const sampleAt = u => {
+        const position = start + u * span;
+        const i = Math.floor(position);
+        return samples[i] + (samples[i+1] - samples[i]) * (position-i);
+    };
     const project = (u, z) => {
         const angle = u * waveCount * tau - phase + 0.35 + z * 0.75;
         const twist = Math.sin(u * tau * 0.64 - phase * 0.22 + z * 0.55);
         let elevation = amplitude * (0.84 * Math.sin(angle) + 0.23 * Math.sin(1.85 * angle + twist));
         elevation += amplitude * 0.15 * Math.cos(u * tau * overtone - phase * 1.5 + z * 1.2);
+        if (samples) elevation = sampleAt(u) * h * .34;
         // Each contact locally deforms the surface like a finger on an elastic sheet.
         for (const point of touches) {
             const dx = (u - number(point.x, 0.5)) * (compact ? 5 : 7);
-            if (Math.abs(dx) < 2.7) elevation += (number(point.y, 0.5) - 0.22) * h * 0.14 * Math.exp(-dx * dx);
+            if (!samples && Math.abs(dx) < 2.7) elevation += (number(point.y, 0.5) - 0.22) * h * 0.14 * Math.exp(-dx * dx);
         }
         return [margin + u * length + z * depthX,
-            h * (0.66 - 0.09 * u) - elevation - z * depthY + (z - 0.5) * 13 * twist];
+            h * (0.66 - 0.09 * u) - elevation - z * depthY + (samples ? 0 : (z - 0.5) * 13 * twist)];
     };
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

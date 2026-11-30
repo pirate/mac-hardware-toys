@@ -1,5 +1,5 @@
 import { drawWave } from './wave.js';
-import { drawHardware } from './hardware.js';
+import { createOutputDriver, drawHardware, drawVisualizer } from './hardware.js';
 import { initInput } from './input.js';
 import { initPatch } from './patch.js';
 
@@ -8,7 +8,34 @@ const surface = el('surface');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 let state = {x:.5, y:.5, level:0, frequency:440, active:false, points:[], kind:'Idle'};
 let patch, sound = false, view = 'wave';
-let drawNeeded = true;
+const driver = createOutputDriver();
+let haptics = false, played = false, drawNeeded = true;
+let rackSound, rackHaptics;
+const hints = {
+  'trackpad-xy': ['↔ Pitch', '↕ Volume'],
+  microphone: ['Drag to play a tone'],
+  accelerometer: ['Drag or tap to shake'],
+  gyroscope: ['Drag to rotate'],
+  'ambient-light': ['↕ Light level'],
+  'lid-angle': ['↕ Lid angle'],
+  sine: ['Set frequency on the sine module'],
+  metronome: ['Set tempo on the metronome module'],
+};
+function gestureHints() {
+  const live = state.sensorEnabled || state.micEnabled;
+  let instructions = hints[patch.source];
+  if (state.micEnabled) instructions = ['Play into your microphone'];
+  else if (state.sensorEnabled) instructions = [patch.source === 'ambient-light' ? 'Vary the light' : 'Move your device'];
+  const keyHint = !live && !['sine', 'metronome'].includes(patch.source);
+  const container = el('gestures');
+  const signature = instructions.join(' ') + keyHint;
+  if (container.dataset.hint === signature) return;
+  container.dataset.hint = signature;
+  container.replaceChildren(...instructions.map(hint => {
+    const item = document.createElement('span'); item.textContent = hint; return item;
+  }));
+  if (keyHint) container.insertAdjacentHTML('beforeend', '<span class="key-hint"><kbd>A</kbd>–<kbd>K</kbd> Play</span>');
+}
 
 function chooseView(name) {
   view = name;
@@ -24,11 +51,12 @@ const sensors = new Map();
 let pendingSource = null;
 const input = initInput(surface, next => {
   state = next;
-  const origin = next.sensorEnabled || next.micEnabled ? 'LIVE' : next.active ? next.kind.toUpperCase() : 'PREVIEW';
-  el('signal-origin').textContent = origin;
-  if (patch) sensorControls();
+  played ||= next.active;
+  const origin = next.sensorEnabled || next.micEnabled ? 'LIVE' : next.kind === 'Idle' ? 'PREVIEW' : next.kind.toUpperCase();
+  if (el('signal-origin').textContent !== origin) el('signal-origin').textContent = origin;
+  if (patch) { sensorControls(); gestureHints(); }
   drawNeeded = true;
-  el('freq').textContent = next.active ? Math.round(next.frequency) + ' Hz' : '— Hz';
+  el('freq').textContent = next.rms > 0.0001 && next.frequency > 0 ? Math.round(next.frequency) + ' Hz' : '— Hz';
   el('meter').setAttribute('aria-valuenow', Math.round(next.level * 100));
   segments.forEach((seg, i) => seg.classList.toggle('on', i < Math.ceil(next.level * segments.length)));
 });
@@ -37,21 +65,32 @@ function showNotice(text = '') {
   el('notice').hidden = !text;
 }
 function audioControls() {
-  const audible = patch.output === 'speaker';
-  const button = el('sound');
-  button.disabled = !audible;
-  button.title = audible ? 'Toggle speaker audio' : 'Select the speaker output to hear the patch';
-  button.setAttribute('aria-pressed', String(audible && sound));
-  button.querySelector('span').textContent = audible && sound ? 'Sound on' : 'Sound off';
+  const speaker = patch.output === 'speaker';
+  el('sound').hidden = !speaker;
+  el('haptics').hidden = patch.output !== 'trackpad-vibration' || !driver.hapticsAvailable;
+  for (const button of [el('sound'), rackSound].filter(Boolean)) {
+    const enabled = speaker && sound;
+    button.setAttribute('aria-pressed', String(enabled));
+    (button.querySelector('span') || button).textContent = enabled ? 'Sound on' : 'Sound off';
+  }
+  for (const button of [el('haptics'), rackHaptics].filter(Boolean)) {
+    button.setAttribute('aria-pressed', String(haptics));
+    button.textContent = haptics ? 'Vibration on' : 'Vibration off';
+  }
 }
-el('sound').addEventListener('click', async () => {
+async function toggleSound() {
   try {
     sound = await input.setSound(!sound);
     showNotice();
-    surface.focus({preventScroll:true});
-  } catch { showNotice('Audio could not start. Try enabling sound again.'); }
+  } catch { showNotice('Audio could not start.'); }
   audioControls();
-});
+}
+function toggleHaptics() {
+  haptics = driver.setHaptics(!haptics);
+  audioControls();
+}
+el('sound').addEventListener('click', toggleSound);
+el('haptics').addEventListener('click', toggleHaptics);
 function sensorControls() {
   for (const [name, control] of sensors) {
     const {button, output} = control;
@@ -106,13 +145,36 @@ const updatePatch = initPatch(el('patch'), next => {
     pendingSource = null;
     state = {...state, sensorEnabled:false, micEnabled:false, sensorReading:'', sensorError:''};
   }
+  if (patch && next.output !== patch.output) {
+    driver.stop(); haptics = false;
+  }
   patch = next;
+  // Establish the new route before a gesture on its output can enable vibration.
+  driver.update(state, patch, performance.now()/1000);
+  gestureHints();
   input.setPatch(next);
   showNotice();
   audioControls();
   sensorControls();
   drawNeeded = true;
-});
+}, input);
+function outputControl(name, callback) {
+  const card = el('patch').querySelector(`.pb-column:last-child .pb-module[data-tool="${name}"]`);
+  const row = document.createElement('div');
+  row.className = 'pb-sensor';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.addEventListener('click', () => {
+    const radio = card.querySelector('input');
+    if (!radio.checked) radio.click();
+    callback();
+  });
+  row.append(button); card.append(row);
+  return button;
+}
+rackSound = outputControl('speaker', toggleSound);
+if (driver.hapticsAvailable) rackHaptics = outputControl('trackpad-vibration', toggleHaptics);
+audioControls();
 // Connect from the source widget itself so permission requests always follow
 // an explicit gesture on the device the visitor intends to use.
 for (const card of el('patch').querySelector('.pb-column').querySelectorAll('.pb-module')) {
@@ -153,11 +215,14 @@ let raf = 0, last = -100;
 function frame(ms) {
   raf = 0;
   if (document.hidden) return;
-  if (ms-last>=30 && (drawNeeded || !reduce.matches)) {
-    const rendered = {...state, patch:patch.index, reducedMotion:reduce.matches};
+  const interval = patch.output === 'visualizer' ? 0 : 1000/30 - 1;
+  if (ms - last >= interval && (drawNeeded || !reduce.matches || haptics)) {
+    const outputResponse = driver.update(state, patch, ms/1000);
+    const rendered = {...state, played, outputResponse, patch:patch.index, reducedMotion:reduce.matches};
     const time = reduce.matches ? 0 : ms/1000;
     if (visible.has('surface')) {
-      if (view==='wave') drawWave(el('wave'),rendered,time);
+      if (view === 'wave' && patch.output === 'visualizer') drawVisualizer(el('wave'), rendered, patch, time);
+      else if (view === 'wave') drawWave(el('wave'), rendered, time);
       else drawHardware(el('hardware'),rendered,patch,time);
     }
     if (visible.has('patch')) updatePatch(rendered,time);
@@ -165,7 +230,16 @@ function frame(ms) {
   }
   raf=requestAnimationFrame(frame);
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!raf) raf=requestAnimationFrame(frame)});
+function stopHaptics() {
+  driver.stop();
+  haptics = false;
+  audioControls();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopHaptics();
+  else if (!raf) raf = requestAnimationFrame(frame);
+});
+window.addEventListener('pagehide', stopHaptics);
 window.addEventListener('resize',()=>{drawNeeded=true});
 reduce.addEventListener('change',()=>{drawNeeded=true});
 raf=requestAnimationFrame(frame);

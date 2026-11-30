@@ -74,3 +74,45 @@
   .pb-command { gap: .5rem; }
   .pb-command code { font-size: .78rem; }
 }
+.pb-column:first-of-type .pb-face { cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pb-face:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.pb-live { display: none; }
+.pb-module:has(.pb-radio:checked) .pb-live {
+  display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap;
+  gap: .15rem .45rem; min-height: 1em; margin: 0 .65rem .3rem;
+  color: #efefe9; font-size: .72rem; font-variant-numeric: tabular-nums; line-height: 1.35;
+}
+.pb-gesture { color: #bbb; white-space: nowrap; }
+.pb-current path { stroke: white; stroke-width: 2.5px; stroke-dasharray: .09 .91; opacity: 0; }
+.pb-connected path { stroke: #b6b6b1; }
+.pb .pb-jack {
+  box-sizing: border-box; height: 18px; width: 18px; padding: 0; z-index: 1;
+  display: grid; place-items: center; background: transparent; border: 0;
+  touch-action: none; cursor: crosshair;
+}
+.pb .pb-jack::before {
+  content: ''; box-sizing: border-box; width: 7px; height: 7px;
+  border-radius: 50%; border: 1px solid #83837f; background: #111;
+}
+.pb .pb-in { left: -9px; } .pb .pb-out { right: -9px; }
+.pb .pb-module:has(.pb-radio:checked) .pb-jack { background: transparent; }
+.pb .pb-module:has(.pb-radio:checked) .pb-jack::before { background: #eee; border-color: #fff; }
+.pb .pb-jack:is(:focus-visible,:hover,.pb-target,.pb-pick)::before { outline: 1px solid #ddd; outline-offset: 2px; }
+.pb .pb-jack:is(:focus-visible,.pb-pick)::before { background: #fff; }
+.pb-loose { stroke: #fff; stroke-width: 1.5px; stroke-dasharray: 3 2; }
+@media (max-width: 760px) {
+  .pb-module:has(.pb-radio:checked) .pb-live { margin-inline: .25rem; font-size: .63rem; }
+  .pb .pb-jack { width: 14px; height: 28px; }
+  .pb .pb-in { left: -7px; } .pb .pb-out { right: -7px; }
+}
+
+.pb-module:not(:has(.pb-radio:checked)) .pb-screen { opacity: .62; }
+
+.pb-face { position: relative; }
+.pb-contacts { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.pb-contacts i {
+  position: absolute; width: 9px; height: 9px; box-sizing: border-box; border-radius: 50%;
+  border: 1px solid white; background: #080808; transform: translate(-50%,-50%);
+  box-shadow: 0 0 0 1px #080808;
+}
+.pb-contacts i::after { content: ''; width: 3px; height: 3px; border-radius: 50%; background: white; position: absolute; left: 2px; top: 2px; }
