@@ -83,6 +83,7 @@ class LinearResampler:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
+        allow_abbrev=False,
         description="Read Apple SPU accelerometer and write MSIG1 float32 mono to stdout."
     )
     parser.add_argument(

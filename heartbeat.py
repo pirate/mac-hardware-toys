@@ -23,6 +23,7 @@ from lib.signal_stream import stream_command
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
+        allow_abbrev=False,
         description=(
             "Consume an MSIG1 float32 mono stream and emit periodic BPM estimates "
             "as JSON lines. When stdout is piped, the input stream is passed through "

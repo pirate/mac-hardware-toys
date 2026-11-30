@@ -14,6 +14,7 @@ maybe_reexec_venv(__file__)
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
+        allow_abbrev=False,
         description="Set or pulse the Caps Lock LED, or light it when MSIG1 signal strength crosses a threshold."
     )
     mode = parser.add_mutually_exclusive_group()

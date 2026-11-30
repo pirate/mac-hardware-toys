@@ -409,6 +409,7 @@ class AutoCorrTempo:
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(
+        allow_abbrev=False,
         description=(
             "Generate metronome pulses. If stdin is piped in, BPM is auto-detected "
             "and followed in real time (low-rate sensor streams are auto-tuned)."

@@ -50,6 +50,7 @@ _ANSI_RE = re.compile(r"\x1b\[[^m]*m")
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
+        allow_abbrev=False,
         description="Render a live TUI waveform + FFT + spectrogram from an MSIG1 stream."
     )
     p.add_argument(

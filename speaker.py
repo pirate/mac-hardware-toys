@@ -24,6 +24,7 @@ from lib.signal_stream import stream_command, add_raw_input_args
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
+        allow_abbrev=False,
         description="Play MSIG1 float32 mono stream on default audio output."
     )
     parser.add_argument(

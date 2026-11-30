@@ -21,6 +21,7 @@ maybe_reexec_venv(__file__)
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
+        allow_abbrev=False,
         description="Map MSIG1 signal strength to Force Touch trackpad vibration, or pulse without stdin."
     )
     parser.add_argument("--pulse", type=int, help="Ignore stdin and vibrate N times.")

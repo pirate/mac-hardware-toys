@@ -192,6 +192,7 @@ class BeatFollower:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
+        allow_abbrev=False,
         description="Read MSIG1 mono signal and map its envelope to keyboard brightness."
     )
     parser.add_argument(

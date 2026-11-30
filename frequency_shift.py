@@ -21,6 +21,7 @@ from lib.signal_stream import add_raw_input_args, stream_command
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
+        allow_abbrev=False,
         description=(
             "Scale frequencies in an MSIG1 float32 mono stream by a factor "
             "(best-effort chunk-local algorithm)."

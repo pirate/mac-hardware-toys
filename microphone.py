@@ -23,6 +23,7 @@ maybe_reexec_venv(__file__)
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
+        allow_abbrev=False,
         description="Capture mono float32 from default microphone and write MSIG1 stream."
     )
     parser.add_argument(

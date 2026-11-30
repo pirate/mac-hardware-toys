@@ -123,6 +123,7 @@ class MahonyOrientation:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
+        allow_abbrev=False,
         description="Read fused orientation and map selected axis to a tone stream."
     )
     from lib.sensor_tone import add_tone_output_args

@@ -21,6 +21,7 @@ maybe_reexec_venv(__file__)
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
+        allow_abbrev=False,
         description="Read Apple ambient light sensor and map intensity to a tone stream."
     )
     from lib.sensor_tone import add_tone_output_args

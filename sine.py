@@ -22,6 +22,7 @@ maybe_reexec_venv(__file__)
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
+        allow_abbrev=False,
         description="Generate sine wave float32 mono stream for piping into other bin tools."
     )
     parser.add_argument(
