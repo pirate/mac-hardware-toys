@@ -156,43 +156,34 @@ class LinearResampler:
         if self.input_rate <= 0 or self.output_rate <= 0:
             raise ValueError("sample rates must be > 0")
         self.step = self.input_rate / self.output_rate
-        self.buffer = np.zeros(0, dtype=np.float32)
-        self.pos = 0.0
+        self._read = 0
+        self._written = 0
+        self._last = None
+
+    def blocks(self, samples: np.ndarray, *, block_size: int = 8192, final: bool = False):
+        x = np.asarray(samples, dtype=np.float32)
+        start = self._read
+        self._read += len(x)
+        if self._last is not None:
+            x = np.concatenate(([self._last], x))
+            start -= 1
+        if not x.size:
+            return
+
+        # Use absolute sample indexes so fractional rates don't accumulate timing
+        # drift across reads. The last sample holds until EOF's exact time.
+        if final:
+            stop = math.ceil(self._read * self.output_rate / self.input_rate)
+        else:
+            stop = math.floor((self._read - 1) * self.output_rate / self.input_rate) + 1
+        self._last = x[-1]
+        indexes = np.arange(x.size)
+        while self._written < stop:
+            end = min(stop, self._written + block_size)
+            positions = np.arange(self._written, end) * self.step - start
+            self._written = end
+            yield np.interp(positions, indexes, x).astype(np.float32)
 
     def process(self, samples: np.ndarray) -> np.ndarray:
-        x = np.asarray(samples, dtype=np.float32)
-        if x.size == 0:
-            return np.zeros(0, dtype=np.float32)
-
-        if self.buffer.size == 0:
-            self.buffer = x.copy()
-        else:
-            self.buffer = np.concatenate([self.buffer, x])
-
-        if self.buffer.size < 2:
-            return np.zeros(0, dtype=np.float32)
-
-        max_pos = self.buffer.size - 1
-        if self.pos >= max_pos:
-            trim = int(self.pos) - 1
-            if trim > 0:
-                self.buffer = self.buffer[trim:]
-                self.pos -= trim
-            max_pos = self.buffer.size - 1
-
-        n_out = int((max_pos - self.pos) / self.step)
-        if n_out <= 0:
-            return np.zeros(0, dtype=np.float32)
-
-        idx = self.pos + np.arange(n_out, dtype=np.float64) * self.step
-        base = np.arange(self.buffer.size, dtype=np.float64)
-        y = np.interp(idx, base, self.buffer.astype(np.float64, copy=False)).astype(np.float32)
-
-        self.pos = float(idx[-1] + self.step)
-
-        trim = int(self.pos) - 1
-        if trim > 0:
-            self.buffer = self.buffer[trim:]
-            self.pos -= trim
-
-        return y
+        blocks = list(self.blocks(samples))
+        return np.concatenate(blocks) if blocks else np.empty(0, dtype=np.float32)

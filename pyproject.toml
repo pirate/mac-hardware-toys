@@ -1,6 +1,6 @@
 [project]
 name = "mac-hardware-toys"
-version = "0.3.1"
+version = "0.3.2"
 description = "A collection of pipe-able commands for playing with Apple Silicon sensor hardware and peripherals."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -13,6 +13,7 @@ dependencies = [
 [project.scripts]
 "accelerometer" = "accelerometer:main"
 "ambient-light" = "ambient_light:main"
+"autotune" = "autotune:main"
 "bandpass" = "bandpass:main"
 "capslock-light" = "capslock_light:main"
 "fan-speed" = "fan_speed:main"
@@ -23,6 +24,7 @@ dependencies = [
 "lid-angle" = "lid_angle:main"
 "metronome" = "metronome:main"
 "microphone" = "microphone:main"
+"mix" = "mix:main"
 "screen-brightness" = "screen_brightness:main"
 "sine" = "sine:main"
 "speaker" = "speaker:main"
@@ -37,6 +39,7 @@ packages = ["lib"]
 py-modules = [
     "accelerometer",
     "ambient_light",
+    "autotune",
     "bandpass",
     "capslock_light",
     "fan_speed",
@@ -47,6 +50,7 @@ py-modules = [
     "lid_angle",
     "metronome",
     "microphone",
+    "mix",
     "screen_brightness",
     "sine",
     "speaker",

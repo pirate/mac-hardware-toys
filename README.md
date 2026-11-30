@@ -17,6 +17,8 @@ This repo exposes that hardware as small, fast, composable Unix CLIs backed by A
 
 * **transformers:**  (pipe any signal source in, outputs new signal)
 
+  * 🎼 `autotune` (tune pitches to a scale with `--scale`, `--root`, and `--strength`)
+  * 🎚 `mix` (average mono streams at the highest input rate, using `-` for stdin)
   * 🎚 [`volume-shift`](#volume-shift-gain)
   * ⏭ [`frequency-shift`](#frequency-shift-factor)
   * 🗜 [`bandpass`](#bandpass-low_hz-high_hz)
@@ -92,6 +94,12 @@ lid-angle | speaker
 # play the trackpad or print each touch’s ID, coordinates, frequency, and volume
 trackpad-xy --low-hz 110 --high-hz 880 | speaker
 trackpad-xy --json
+
+# snap each trackpad tone to the C major pentatonic scale
+trackpad-xy | autotune --scale pentatonic --root C | speaker
+
+# play along with a metronome (bash or zsh)
+mix <(trackpad-xy) <(metronome 120) | speaker
 
 # flash the keyboard according to your heartbeat (keep your wrists on palm rests)
 accelerometer | metronome | keyboard-brightness
@@ -179,12 +187,12 @@ gyroscope | tee >(speaker) | visualizer
 
 ### `trackpad-vibration`
 
-- Purpose: drive the Force Touch trackpad haptic motor from incoming signal strength, or vibrate a fixed number of times.
+- Purpose: drive the Force Touch trackpad haptic motor from incoming pitch and signal strength, or vibrate a fixed number of times.
 - Args: `--pulse`, `--on-time`, `--off-time`, `--frequency`, `--level`, `--gain`, `--send-hz`, `--raw-input --rate`.
 - Notes:
   - `--pulse=<N>` ignores stdin and vibrates N times; `--on-time` and `--off-time` are seconds (both default to `0.2`).
   - With piped input, RMS signal strength controls vibration intensity at `--send-hz` (default `50`, range `10..200`). `--gain` scales the input before clipping to `0..1`; `--level` sets maximum strength (`0..1`, default `1`). Silence produces no vibration.
-  - `--frequency` sets the vibration carrier in Hz (default `200`, range `100..4000`); input pitch is not reproduced. Use `--gain` to amplify quiet sensor signals.
+  - The motor follows the strongest input pitch, clamped to 100–4000 Hz. Standalone pulses use `--frequency` (default 200 Hz).
   - Uses the same private `MultitouchSupport` actuator APIs as [nospeaker](https://github.com/os6/nospeaker). Requires macOS and a Force Touch MacBook trackpad or Magic Trackpad 2 or newer; prefers the built-in trackpad. No extra binary or root access is required by the command.
   - Bursts end automatically; EOF or Ctrl-C closes the actuator. Private APIs may change with macOS updates.
 
@@ -304,7 +312,7 @@ Drive trackpad vibration from sensors or metronome pulses:
 ```bash
 microphone | trackpad-vibration --gain 4 --level 0.5
 accelerometer | metronome | trackpad-vibration
-metronome 120 | trackpad-vibration --frequency 250
+trackpad-xy --low-hz 110 --high-hz 880 | trackpad-vibration
 ```
 
 Set screen brightness to 40% and exit:

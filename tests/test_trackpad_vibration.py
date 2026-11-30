@@ -83,6 +83,14 @@ class CommandTests(unittest.TestCase):
         self.assertAlmostEqual(events[-1][1]["duration"], 0.01)
         controller.__exit__.assert_called_once()
 
+    def test_stream_follows_the_dominant_pitch_and_motor_limits(self):
+        rate = 16000
+        t = np.arange(rate // 5) / rate
+        for hz, expected in [(52, 100), (173, 173), (938, 938), (5300, 4000)]:
+            samples = 0.7 * np.sin(2*np.pi*hz*t) + 0.2 * np.sin(2*np.pi*628*t)
+            _, _, events, _, _, _ = self.run_command([], self.reader(samples, rate))
+            self.assertAlmostEqual(events[-1][1]["frequency"], expected, delta=1)
+
     def test_windows_do_not_depend_on_fragmented_reads(self):
         samples = [0, 0.25, -0.25, 1, -1, 0.5, 0]
         normal = list(self.reader(samples).iter_rms(50))

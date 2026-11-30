@@ -95,20 +95,7 @@ class FloatSignalReader:
 
     def iter_frames(self, size: int) -> Iterator[np.ndarray]:
         """Group samples by signal time so DSP results are independent of pipe reads."""
-        frame = np.empty(size, dtype=np.float32)
-        used = 0
-        for chunk in self.iter_chunks(chunk_bytes=size * 4):
-            while chunk.size:
-                count = min(chunk.size, size - used)
-                frame[used:used + count] = chunk[:count]
-                used += count
-                chunk = chunk[count:]
-                if used == size:
-                    yield frame
-                    frame = np.empty(size, dtype=np.float32)
-                    used = 0
-        if used:
-            yield frame[:used]
+        yield from group_frames(self.iter_chunks(chunk_bytes=size * 4), size)
 
     def iter_rms(self, update_hz: float) -> Iterator[tuple[float, float]]:
         """Yield (RMS, seconds) for each complete or final partial window."""
@@ -116,6 +103,23 @@ class FloatSignalReader:
         for frame in self.iter_frames(size):
             clean = frame.astype(np.float64)
             yield float(np.sqrt(np.mean(clean * clean))), frame.size / self.sample_rate
+
+
+def group_frames(chunks, size: int) -> Iterator[np.ndarray]:
+    frame = np.empty(size, dtype=np.float32)
+    used = 0
+    for chunk in chunks:
+        while chunk.size:
+            count = min(chunk.size, size - used)
+            frame[used:used + count] = chunk[:count]
+            used += count
+            chunk = chunk[count:]
+            if used == size:
+                yield frame
+                frame = np.empty(size, dtype=np.float32)
+                used = 0
+    if used:
+        yield frame[:used]
 
 
 @dataclass

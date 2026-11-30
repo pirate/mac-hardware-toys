@@ -22,12 +22,12 @@ maybe_reexec_venv(__file__)
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         allow_abbrev=False,
-        description="Map MSIG1 signal strength to Force Touch trackpad vibration, or pulse without stdin."
+        description="Map MSIG1 pitch and strength to Force Touch trackpad vibration, or pulse without stdin."
     )
     parser.add_argument("--pulse", type=int, help="Ignore stdin and vibrate N times.")
     parser.add_argument("--on-time", type=finite_float, default=0.2, help="Seconds on per pulse (default: 0.2).")
     parser.add_argument("--off-time", type=finite_float, default=0.2, help="Seconds between pulses (default: 0.2).")
-    parser.add_argument("--frequency", type=finite_float, default=200.0, help="Vibration carrier frequency, 100..4000 Hz (default: 200).")
+    parser.add_argument("--frequency", type=finite_float, help="Frequency for standalone pulses, 100..4000 Hz (default: 200).")
     parser.add_argument("--level", type=finite_float, default=1.0, help="Maximum vibration strength, 0..1 (default: 1).")
     parser.add_argument("--gain", type=finite_float, default=1.0, help="Input RMS gain before clipping to 0..1 (default: 1).")
     parser.add_argument("--send-hz", type=finite_float, default=50.0, help="Vibration update rate, 10..200 Hz (default: 50).")
@@ -38,6 +38,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("--pulse must be >= 0")
     if args.on_time < 0 or args.off_time < 0:
         parser.error("--on-time and --off-time must be >= 0")
+    if args.frequency is not None and args.pulse is None:
+        parser.error("--frequency is for --pulse; piped input supplies the pitch")
+    if args.frequency is None:
+        args.frequency = 200.0
     if not 100 <= args.frequency <= 4000:
         parser.error("--frequency must be between 100 and 4000 Hz")
     if not 0 <= args.level <= 1:
@@ -53,14 +57,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return args
 
 
-def play_for(controller, args, level: float, duration: float, deadline: float) -> float:
+def play_for(controller, args, frequency: float, level: float, duration: float, deadline: float) -> float:
     """Pace finite bursts in real time, including for unpaced file input."""
     step = 1.0 / args.send_hz
     # After a stalled source, resume now instead of queuing overdue vibrations.
     deadline = max(deadline, time.monotonic())
     while duration > 1e-9:
         seconds = min(step, duration)
-        controller.play(frequency=args.frequency, duration=seconds, level=level)
+        controller.play(frequency=frequency, duration=seconds, level=level)
         deadline += seconds
         time.sleep(max(0.0, deadline - time.monotonic()))
         duration -= seconds
@@ -69,6 +73,8 @@ def play_for(controller, args, level: float, duration: float, deadline: float) -
 
 def main() -> int:
     args = parse_args()
+    import numpy as np
+    from lib.pitch import DominantPitch
     from lib.signal_stream import FloatSignalReader, StreamFormatError, is_tty_stdin
     from lib.trackpad import TrackpadController
 
@@ -94,14 +100,21 @@ def main() -> int:
             deadline = time.monotonic()
             if args.pulse is not None:
                 for i in range(args.pulse):
-                    deadline = play_for(controller, args, args.level, args.on_time, deadline)
+                    deadline = play_for(controller, args, args.frequency, args.level, args.on_time, deadline)
                     if i < args.pulse - 1:
                         time.sleep(args.off_time)
                         deadline = time.monotonic()
             else:
-                for rms, duration in reader.iter_rms(args.send_hz):
+                pitch = DominantPitch(reader.sample_rate)
+                for frame in reader.iter_frames(max(1, round(reader.sample_rate / args.send_hz))):
+                    measured = pitch.update(frame)
+                    # A DC pulse has strength but no pitch. Give it a tactile
+                    # carrier; clamp measured pitches to the actuator's range.
+                    frequency = 200.0 if measured is None else max(100.0, min(4000.0, measured))
+                    duration = len(frame) / reader.sample_rate
+                    rms = float(np.sqrt(np.mean(frame.astype(np.float64) ** 2)))
                     level = min(1.0, rms * args.gain) * args.level
-                    deadline = play_for(controller, args, level, duration, deadline)
+                    deadline = play_for(controller, args, frequency, level, duration, deadline)
         return 0
     except StreamFormatError as exc:
         print(f"{sys.argv[0].split('/')[-1]}: {exc}", file=sys.stderr)
