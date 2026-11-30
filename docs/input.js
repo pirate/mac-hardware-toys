@@ -32,6 +32,8 @@ function patchOptions(command) {
   const inputArgs = sourceCommand.trim().split(/\s+/);
   return {
     low: +flag('--low-hz', 500), high: +flag('--high-hz', 5000),
+    // Output mappings use the same flags; only parse the source segment here.
+    pitch: sourceCommand.match(/--pitch(?:=|\s+)(\S+)/)?.[1], volume: sourceCommand.match(/--volume(?:=|\s+)(\S+)/)?.[1],
     axis: flag('--axis', null), sine: arg('sine', 440),
     shift: arg('frequency-shift', 1.5), gain: arg('volume-shift', 2),
     lowCut: arg('bandpass', 100), highCut: arg('bandpass', 2000, 2),
@@ -138,6 +140,19 @@ export function initInput(surface, onChange) {
   let lastTick = 0, motionBaseline = null, motionFrequency=0, nextMotionEstimate=0;
   const sourceOsc = new Oscillators(), resultOsc = new Oscillators(), sideOsc = new Oscillators();
   let sensorRequest, reading = null, sensorError = '', preferCamera = false;
+  let pressureSeen = false, webkitPressure = false;
+  const forces = new Map(), fingers = new Set();
+  const countOnly = () => options.pitch === 'fingers' && options.volume === 'fingers';
+
+  function forcePoint(id, value, position, native = false) {
+    if (patch.source !== 'trackpad-force' || !Number.isFinite(value)) return;
+    // Pointer Events mandates 0.5 for a pressed mouse without force hardware.
+    // Admit that value only after a real variable measurement on this contact.
+    if (!native && (value <= 0 || (value === .5 && !forces.has(id)))) return;
+    pressureSeen = true;
+    forces.set(id, {id, ...position, level:clamp(value), kind:'Pressure'});
+    wake();
+  }
 
   function wake() {
     if (!frame && alive && !document.hidden) frame = requestAnimationFrame(tick);
@@ -165,18 +180,41 @@ export function initInput(surface, onChange) {
     listen('pointerdown', event => {
       if (editable(event.target) || event.button !== 0) return;
       onActivate?.();
+      if (patch.source === 'trackpad-force') {
+        element.setPointerCapture?.(event.pointerId);
+        if (event.isTrusted && event.pointerType === 'touch') { fingers.add(event.pointerId); wake(); }
+        if (event.isTrusted && !webkitPressure) forcePoint(event.pointerId,event.pressure,coords(event,element));
+        return;
+      }
       if (patch.source !== 'trackpad-xy') return;
       element.setPointerCapture?.(event.pointerId);
       input(event.pointerId, coords(event, element), event.pointerType === 'touch' ? 'Touch' : 'Mouse', true);
     });
     listen('pointermove', event => {
-      if (patch.source !== 'trackpad-xy' || element.dataset.inputActive === 'false') return;
+      if (element.dataset.inputActive === 'false') return;
+      if (patch.source === 'trackpad-force' && event.isTrusted && event.buttons && !webkitPressure) {
+        forcePoint(event.pointerId,event.pressure,coords(event,element));
+        return;
+      }
+      if (patch.source !== 'trackpad-xy') return;
       if (editable(event.target) && !contacts.has(event.pointerId)) return;
       if (!contacts.has(event.pointerId) && event.pointerType === 'touch') return;
       input(event.pointerId, coords(event, element), event.pointerType === 'touch' ? 'Touch' : 'Mouse', contacts.has(event.pointerId));
     });
+    // Safari delivers Force Touch via MouseEvent.webkitForce (0..3) even when
+    // ordinary mouse pointer events have only the fallback pressure value.
+    listen('webkitmouseforcewillbegin', event => {
+      if (patch.source === 'trackpad-force' && element.dataset.inputActive !== 'false') event.preventDefault();
+    });
+    listen('webkitmouseforcechanged',event => {
+      if (patch.source !== 'trackpad-force' || element.dataset.inputActive === 'false' || !event.isTrusted) return;
+      if (!Number.isFinite(event.webkitForce)) return;
+      if (!webkitPressure) { forces.clear(); webkitPressure=true; }
+      if (event.webkitForce > 0) forcePoint('force', event.webkitForce/3, coords(event,element), true);
+      else { forces.delete('force'); wake(); }
+    });
     for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-      listen(name, event => { contacts.delete(event.pointerId); wake(); });
+      listen(name, event => { contacts.delete(event.pointerId); fingers.delete(event.pointerId); forces.delete(event.pointerId); forces.delete('force'); wake(); });
     }
     listen('pointerleave', () => { if (transient?.kind === 'Mouse') transient = null; wake(); });
     listen('wheel', event => {
@@ -316,6 +354,11 @@ export function initInput(surface, onChange) {
         transient = null;
       }
     }
+    if (patch.source === 'trackpad-force' && (forces.size || (countOnly() && fingers.size))) {
+      const level = clamp([...forces.values()].reduce((sum,p) => sum + p.level, 0));
+      const values = {force:level, fingers:clamp(Math.max(forces.size,fingers.size)/5)};
+      return [{id:'force', x:values[options.pitch ?? 'force'], y:values[options.volume ?? 'force'], level,kind:'Pressure'}];
+    }
     if (patch.source === 'microphone' && mic) return [readMic()];
     if (measurement) return [measurement];
     if (patch.source === 'sine') return [{id:'generator', x:.5, y:options.sineAmp, kind:'Sine'}];
@@ -327,10 +370,10 @@ export function initInput(surface, onChange) {
     frame = 0;
     const now = (time - started) / 1000;
     const dt = Math.max(.001, Math.min(.1, (time-lastTick)/1000)); lastTick=time;
-    const measurement = reading && sensorPoint(reading, options.axis);
+    const measurement = reading && sensorPoint(reading, options);
     const liveMic = patch.source === 'microphone' && !!mic;
     const points = sourcePoints(time, now, measurement);
-    const acceleration = patch.source === 'accelerometer';
+    const acceleration = patch.source === 'accelerometer' && !options.pitch && !options.volume;
     const sourceRate = acceleration ? 60 : liveMic ? (options.sourceRate || audio.sampleRate) :
       patch.source==='sine' ? 48000 : patch.source==='metronome' ? 44100 : 24000;
     let sampleRate = sourceRate;
@@ -343,6 +386,19 @@ export function initInput(surface, onChange) {
       let level = measurement ? .02 + .68 * normalized : (point.level ?? normalized*.7) * (point.weight ?? 1);
       if (patch.source==='sine') { hz=options.sine; level=options.sineAmp; }
       if (patch.source==='metronome') { hz=1200; level=pulse(now,60/options.sourceBeat); }
+      if (patch.source === 'trackpad-xy') {
+        const coord = point[options.pitch ?? 'x'];
+        hz = point.hz && (!options.pitch || options.pitch==='x') ? point.hz : options.low + coord*(options.high-options.low);
+        level = point[options.volume ?? 'y']*.7*(point.weight ?? 1);
+      }
+      if (patch.source === 'trackpad-force') {
+        hz = options.low + point.x * (options.high-options.low);
+        level = point.y * .7;
+      }
+      if (patch.source === 'camera-motion') {
+        const motion = clamp((measurement?.sample || 0)*8);
+        hz = options.low + motion*(options.high-options.low); level = motion*.7;
+      }
       const t = {id:point.id,hz,level};
       if (patch.source === 'metronome') { t.period=60/options.sourceBeat; t.elapsed=now; }
       sourceTones.push(t);
@@ -427,7 +483,9 @@ export function initInput(surface, onChange) {
     const last=points.at(-1);
     onChange({ micWave:mic?.wave ?? null, sourceTones, tones, sourceWave, transformedWave, outputWave:transformedWave,
       sourceRate, sampleRate, sourceRms, rms:level, bpm:rhythm.bpm, beat:rhythm.beat, sensorSample:measurement?.sample ?? null,
-      sensorReading:measurement?.label ?? '', sensorEnabled:Boolean(measurement), sensorError,
+      sensorReading:measurement?.label ?? (patch.source==='trackpad-force' && countOnly() && fingers.size ? fingers.size+' touches' :
+        patch.source==='trackpad-force' && pressureSeen ? Math.round(100*Math.max(0,...points.map(p=>p.level))) + '% pressure' : ''),
+      sensorEnabled:Boolean(measurement) || (patch.source==='trackpad-force' && (pressureSeen || Boolean(countOnly() && fingers.size))), sensorError,
       x:last?.x ?? .5, y:last?.y ?? .5, frequency, level:clamp(level), active:level>.0001,
       points:patch.source === 'trackpad-xy' ? points.map(({x,y})=>({x,y})) : [], kind:last?.kind ?? (sideTone ? 'Mix' : 'Idle'),
       micEnabled:mic?.stream.getAudioTracks().some(track=>track.readyState==='live') ?? false, patch:patch.index });
@@ -451,7 +509,7 @@ export function initInput(surface, onChange) {
     }
   }
   function clear() {
-    contacts.clear(); transient = null;
+    contacts.clear(); forces.clear(); fingers.clear(); transient = null;
     play([]);
     wake();
   }
@@ -462,13 +520,19 @@ export function initInput(surface, onChange) {
     else wake();
   });
   const api = {
-    bindSurface, sensorAvailable,
+    bindSurface,
+    sensorAvailable(source, variant = patch.source === source ? patch.sourceArgs : '') {
+      return sensorAvailable(source, variant);
+    },
     sensorLabel(source) {
+      if (source === 'latency-bandwidth') return 'Measure connection';
+      if (source === 'magnetometer') return 'Use magnetometer';
+      if (source === 'camera-motion') return 'Use camera';
       return cameraLight(source, preferCamera) ? 'Use camera light' : source === 'ambient-light' ? 'Use light sensor' : 'Use motion sensor';
     },
     async setSensor(enabled) {
       stopSensor();
-      if (!enabled) return false;
+      if (!enabled || !sensorAvailable(patch.source, patch.sourceArgs)) return false;
       const source = patch.source;
       const camera = cameraLight(source, preferCamera);
       const request = new AbortController();
@@ -484,7 +548,7 @@ export function initInput(surface, onChange) {
       };
       try {
         await connectSensor(source, camera, request.signal, value => {
-          if (!sensorPoint(value, options.axis)) return false;
+          if (!sensorPoint(value, options)) return false;
           reading = value; wake(); return true;
         }, fail);
       } catch (error) {
@@ -529,8 +593,8 @@ export function initInput(surface, onChange) {
     setPatch(next) {
       if (next.source !== 'microphone') stopMic();
       if (next.command === patch.command && next.index === patch.index) return;
-      if (next.source !== patch.source) {
-        stopSensor(); contacts.clear(); transient=null; x=.5; y=.5;
+      if (next.source !== patch.source || !sensorAvailable(next.source,next.sourceArgs) && sensorRequest) {
+        stopSensor(); contacts.clear(); forces.clear(); fingers.clear(); pressureSeen=false; webkitPressure=false; transient=null; x=.5; y=.5;
       }
       const oldStages = patch.command.split('|').map(s => s.trim());
       const newStages = next.command.split('|').map(s => s.trim());

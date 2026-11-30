@@ -93,6 +93,7 @@ export function createOutputDriver() {
   const canVibrate = navigator.maxTouchPoints > 0 && typeof navigator.vibrate === 'function';
   let enabled = false, vibrating = false, nextPulse = 0, last = null, command = null, device = '';
   let e = resetEnvelope(), gain = 1, threshold = .1, strength = 1, alternate = false, fps = 20;
+  let ledColor = 'green', swapped = false, colorPitch = 0;
   let nextSpectrum = 0, nextColumn = 0, column = -1;
   const spectrogram = Array.from({length:120}, () => new Uint8Array(38));
   const history = new Float32Array(96), rightHistory = new Float32Array(96), bands = new Float32Array(38);
@@ -123,7 +124,10 @@ export function createOutputDriver() {
           const v = Number(args[i].split('=')[1] ?? args[i+1]);
           return Number.isFinite(v) ? v : dflt;
         };
-        gain = flag('--gain', ['screen-brightness','keyboard-brightness','fan-speed'].includes(device) ? 1.4 : 1);
+        swapped = /--pitch(?:=|\s+)(?:brightness|level)\b/.test(args.join(' '));
+        colorPitch = 0;
+        ledColor = args.includes('amber') ? 'amber' : 'green';
+        gain = flag('--gain', device === 'screen-color' ? 2 : ['screen-brightness','keyboard-brightness','fan-speed'].includes(device) ? 1.4 : 1);
         strength = flag('--level',1); threshold = flag('--threshold',.1);
         fps = flag('--fps',20); alternate = args.includes('--alternate'); nextSpectrum=0;
         e = resetEnvelope(); last=null; history.fill(0); rightHistory.fill(0); bands.fill(0);
@@ -135,10 +139,26 @@ export function createOutputDriver() {
       const rms = clamp(state.rms ?? state.level ?? 0);
       let level = rms, hz = state.frequency || 0;
       let readout = percent(rms)+' RMS';
-      if (device === 'capslock-light') {
+      let color = '';
+      if (device === 'screen-color') {
+        if (hz > 0) colorPitch = clamp(Math.log2(hz/110)/5);
+        const amplitude = clamp(rms*gain);
+        const hue = 288*(swapped ? amplitude : colorPitch);
+        level = !rms ? 0 : swapped ? colorPitch : amplitude;
+        // At full saturation, HSL lightness = HSV brightness / 2.
+        color = `hsl(${hue.toFixed(1)} 100% ${(level*50).toFixed(1)}%)`;
+        readout = Math.round(hue) + '° · ' + percent(level);
+      } else if (device === 'magsafe-led') {
+        level = Number(rms * gain >= threshold);
+        color = level ? (ledColor === 'green' ? '#85eb39' : '#ffad25') : '#171717';
+        readout = level ? ledColor : 'off';
+      } else if (device === 'capslock-light') {
         level = Number(rms*gain >= threshold); readout = level ? 'LED on' : 'LED off';
       } else if (device === 'trackpad-vibration') {
-        hz = clamp(hz || 200,100,4000); level = clamp(rms*gain) * strength;
+        const pitchHz = clamp(hz || 200,100,4000);
+        const amplitude = clamp(rms*gain);
+        hz = swapped ? 100 * 40**amplitude : pitchHz;
+        level = (swapped ? rms > 0 ? Math.log(pitchHz/100)/Math.log(40) : 0 : amplitude) * strength;
         readout = Math.round(hz)+' Hz · '+percent(level);
         if (enabled && !document.hidden && level > .001 && now >= nextPulse) {
           nextPulse = now + .10;
@@ -173,7 +193,7 @@ export function createOutputDriver() {
       }
       history.copyWithin(0,1); history[history.length-1]=device==='fan-speed' ? e.left : level;
       rightHistory.copyWithin(0,1); rightHistory[rightHistory.length-1]=e.right;
-      return {device,level,frequency:hz,left:e.left,right:e.right,angles:e.angles,readout,history,rightHistory,wave,bands,spectrogram,column,rate};
+      return {device,level,color,frequency:hz,left:e.left,right:e.right,angles:e.angles,readout,history,rightHistory,wave,bands,spectrogram,column,rate};
     }
   };
 }

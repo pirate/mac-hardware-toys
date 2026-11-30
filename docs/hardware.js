@@ -52,7 +52,9 @@ export function drawOutputPreview(canvas,name,response,time,reducedMotion=false)
     graph(u=>h*.5 - h*.44*level*Math.sin(tau*frequency*(u*.010+(reducedMotion?0:time))));
   } else if(name==='speaker') {
     axis('#555'); graph(u=>h*.5-clamp(sample(wave,u),-1,1)*h*.48);
-  } else if(name==='capslock-light') {
+  } else if(name==='screen-color') {
+    c.fillStyle=response.color; c.fillRect(0,0,w,h);
+  } else if(name==='capslock-light' || name==='magsafe-led') {
     const pts=[[0,y(history[0])]];
     for(let i=1;i<history.length;i++) {
       const x=i/(history.length-1)*w;
@@ -60,7 +62,7 @@ export function drawOutputPreview(canvas,name,response,time,reducedMotion=false)
       pts.push([x,y(history[i])]);
     }
     line(c,pts,'#fff',1.35);
-    dot(c,[w-5,y(level)],2.5,'#fff',level?'#fff':'#101010');
+    dot(c,[w-5,y(level)],2.5,'#fff',response.color || (level?'#fff':'#101010'));
   } else {
     line(c,[[0,floor],[w,floor]],'#454545',.8);
     const fan=name==='fan-speed';
@@ -96,7 +98,7 @@ export function drawHardware(canvas,state,patch,time) {
   const screen=(a,b)=>p(a,.62+b*.24,b*lid);
   const brightness=effect==='screen-brightness' ? level : .055;
   stroke([screen(-1,0),screen(-1,1),screen(1,1),screen(1,0)],'#ddd',1.6,'#121212');
-  stroke([screen(-.94,.055),screen(-.94,.945),screen(.94,.945),screen(.94,.055)],'#aaa',.8,gray(brightness));
+  stroke([screen(-.94,.055),screen(-.94,.945),screen(.94,.945),screen(.94,.055)],'#aaa',.8,effect==='screen-color'?r.color:gray(brightness));
   const pen=brightness>.54?'#101010':'#eee';
   // The screen displays the waveform actually routed to this output.
   stroke([screen(-.84,.5),screen(.84,.5)],brightness>.54?'#777':'#444',.7);
@@ -120,6 +122,12 @@ export function drawHardware(canvas,state,patch,time) {
       const led=p(a+.028,b+.045);dot(c,led,Math.max(2.2,size*.02),level?'#fff':'#aaa',level?'#fff':'#151515');
       if(level) dot(c,led,Math.max(4,size*.065),'#fff');
     }
+  }
+  if(effect==='magsafe-led') {
+    const port = p(-1,.33), plug = p(-1.20,.33);
+    stroke([port,plug], '#eee', Math.max(3,size*.08));
+    stroke([plug,p(-1.42,.33),p(-1.54,.16)], '#aaa', 1.5);
+    dot(c,plug,Math.max(2,size*.028),'#888',r.color);
   }
   for(const side of [-1,1]){
     for(let row=0;row<8;row++)stroke([p(side*.875,.005+row*.062),p(side*.958,.005+row*.062)],speaker?gray(.42+.58*level):'#686868',.9);

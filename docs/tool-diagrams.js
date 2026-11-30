@@ -130,8 +130,77 @@ const fanDiagram = () =>
   + circle(109,35,6,ground,ink,1.5) + circle(109,35,2.1,ink,'none')
   + path('M128 23l15-3m-14 7 15-2m-13 6 12-.8', 'none', muted, 1.3);
 
+const fluxDiagram = () =>
+  path('M87 52h17V24q0-11 10-11t10 11v28h14V25q0-24-24-24T87 25z',ground)
+  + path('M87 44h17m20 0h14',ink,ink,2)
+  + fine('M92 56q5 13 12 0m22 0q4 11 10 0M96 56q18 25 35 0');
+
+const magneticAxes = () =>
+  path('M88 52l25-12 22 9m-22-9V13M110 18l3-6 3 6m14 27 6 4-6 1m-36-1-6 3 6 1')
+  + path('M88 33q19-20 43-11m-40 18q22-19 44-10m-40 18q20-17 41-10','none',muted,1)
+  + circle(113,40,3,ink);
+
+const forceDiagram = () =>
+  path('M80 43l45-9 15 7-48 12zM80 49l12 10 48-12','none',ink,1.8)
+  + path('M98 18q-2-5 2-7t7 3l5 12 4-1q4-1 6 4l2 6-14 3-9-9q-2-3 1-5l4 3z',ground)
+  + path('M94 27v11m-3-4 3 4 3-4m33-13v12m-3-4 3 4 3-4','none',muted,1.3)
+  + fine('M95 54l2 4m27-11 2 4');
+
+const thermalDiagram = () =>
+  path('M97 42V19a5 5 0 0 1 10 0v23a12 12 0 1 1-10 0z',ground)
+  + path('M102 49V26','none',ink,3)+circle(102,52,6,ink)
+  + fine('M110 21h6m-6 6h3m-3 6h6m-6 6h3')
+  + path('M122 57q-5-7 0-15t0-15m9 26q-5-9 0-16t0-13','none',muted,1.4);
+
+const powerDiagram = () =>
+  path('M83 26l45-5 2 26-45 5zM130 28l5-.5.7 11-4.7 1',ground)
+  + solid('M108 24l-12 16 9-2-4 12 15-19-9 3z')
+  + fine('M88 58l12-1 4-8 6 11 3-6 18-2');
+
+const wifiDiagram = () =>
+  path('M84 30q25-27 51-4M91 38q19-20 38-3M99 46q11-11 22-2','none',ink,2.1)
+  + circle(111,51,3,ink)
+  + fine('M82 61h11m4 0h8m4 0h4m5 0h17');
+
+const networkDiagram = () =>
+  path('M81 27h14v16H81zM127 27h14v16h-14z',ground)
+  + path('M95 30h7q4 0 4-4t5-4h13m-4-3 4 3-4 3M126 40h-7q-4 0-4 5t-5 5H97m4-3-4 3 4 3')
+  + fine('M84 31h8m-8 5h8m38-5h8m-8 5h8M84 57v4h53v-4');
+
+const cameraDiagram = () =>
+  path('M82 24h23l5-6h11l5 6h12v29H82z',ground)
+  + circle(114,38,11,ground)+circle(114,38,6,ground,muted,1)
+  + path('M86 48l5-5 4 3 5-6','none',muted,1)
+  + fine('M82 59h40m-6-3 6 3-6 3');
+
+const airpods = () =>
+  path('M11 21q3-10 13-8l9 5q3 4-2 7l-6 1 3 20q0 5-5 6t-6-5l-2-16q-8-2-4-10zM37 28q-3-10 7-13l8-2q7 2 7 8t-5 9l-6 19q-1 5-6 3t-4-7l5-15z',ground)
+  + path('M14 21l6-3m26 2 6-2m-32 22 2 7m19-4-1 5','none',muted,1.4);
+
+const magsafeDiagram = () =>
+  path('M80 36l13-4 13 5v11l-13 4-13-4zM106 37l19-5 10 4v10l-29 5z',ground)
+  + path('M135 41l8-2m-2 4-6 2','none',ink,2)
+  + circle(117,38,2.5,ink)
+  + fine('M113 24l2 6m5-9-1 7m9-4-4 5');
+
+const colorDiagram = () =>
+  path('M82 18h54v36H82zM100 59h19m-10-5v5',ground)
+  + repeat(6,i=>path(`M${86+8*i} 22h8v27h-8z`,`hsl(${i*54} 80% 57%)`,'none'))
+  + fine('M86 51h46');
 // Target coordinates are in the location view; the leader ends beside the detail.
 const diagrams = {
+  'trackpad-force':[()=>mac('pad'),28,50,43,forceDiagram],
+  'lid-magnetic-flux':[()=>mac(''),57,37,36,fluxDiagram],
+  magnetometer:[()=>bottom('chip'),33,25,40,magneticAxes],
+  'temp-sensor':[()=>bottom('chip'),33,25,40,thermalDiagram],
+  'power-sensor':[()=>bottom(''),24,45,40,powerDiagram],
+  'wifi-signal':[()=>mac(''),53,20,35,wifiDiagram],
+  'latency-bandwidth':[()=>mac(''),49,48,38,networkDiagram],
+  'camera-motion':[()=>mac('notch'),34,15,41,cameraDiagram],
+  'airpods-accelerometer':[airpods,24,26,35,accelerometerDiagram],
+  'airpods-gyroscope':[airpods,49,22,35,gyroDiagram],
+  'magsafe-led':[()=>mac(''),10,49,36,magsafeDiagram],
+  'screen-color':[()=>mac('screen'),33,24,32,colorDiagram],
   'trackpad-xy': [() => mac('pad'), 28,50,33, padDiagram],
   'trackpad-vibration': [() => bottom('motor'), 35,51,36, motorDiagram],
   microphone: [() => mac(''), 47,41,32, micDiagram],

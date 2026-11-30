@@ -39,3 +39,6 @@
 #enable-sound{padding:8px 14px;font:700 14px var(--mono)}
 #sound-prompt #dismiss-sound{width:36px;border-left:1px solid #bbb;font-size:19px}
 #sound-prompt button:hover,#sound-prompt button:focus-visible{background:#d6d6d2}
+
+#color-output { position:fixed; inset:0; width:100vw; height:100dvh; max-width:none; max-height:none; margin:0; border:0; padding:1rem; text-align:right; }
+#color-output button { background:#101010; color:#fff; }

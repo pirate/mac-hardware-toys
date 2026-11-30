@@ -38,7 +38,7 @@
   </div>
 <section id="patch-bay" aria-labelledby="bay-title"><div class="section-title"><h2 id="bay-title">Sensors, Transformers, and Outputs</h2><span class="rule"></span><svg aria-hidden="true" viewBox="0 0 44 16" width="44" height="16"><path d="M0 8h10c5 0 5-6 9-6s5 12 10 12 3-6 8-6h7" fill="none" stroke="currentColor"/></svg></div><div id="patch" class="pb"><div class="pb-rack">
   <fieldset class="pb-column"><legend>Sources</legend>
-    <div class="pb-module" data-tool="trackpad-xy">
+    <div class="pb-module" data-tool="trackpad-xy" data-axes="x y">
       <span class="pb-name">trackpad-xy</span>
       <select class="pb-param" aria-label="Source trackpad-xy arguments"><option value="">Default</option><option value="--low-hz 110 --high-hz 880">--low-hz 110 --high-hz 880</option><option value="--low-hz 220 --high-hz 1760">--low-hz 220 --high-hz 1760</option></select>
     </div>
@@ -46,21 +46,61 @@
       <span class="pb-name">microphone</span>
       <select class="pb-param" aria-label="Source microphone arguments"><option value="">Default</option></select>
     </div>
-    <div class="pb-module" data-tool="accelerometer">
+    <div class="pb-module" data-tool="accelerometer" data-axes="x y z mag">
       <span class="pb-name">accelerometer</span>
       <select class="pb-param" aria-label="Source accelerometer arguments"><option value="">Default</option><option value="--axis x">--axis x</option><option value="--axis y">--axis y</option><option value="--axis z">--axis z</option></select>
     </div>
-    <div class="pb-module" data-tool="ambient-light">
+    <div class="pb-module" data-tool="ambient-light" data-axes="lux x y z ch0 ch1 ch2 ch3 chromaticity-x chromaticity-y">
       <span class="pb-name">ambient-light</span>
-      <select class="pb-param" aria-label="Source ambient-light arguments"><option value="">Default</option><option value="--low-hz 100 --high-hz 800">--low-hz 100 --high-hz 800</option></select>
+      <select class="pb-param" aria-label="Source ambient-light arguments"><option value="">Default</option><option value="--color-aware">--color-aware</option><option value="--channel lux">--channel lux</option><option value="--channel x">--channel x</option><option value="--channel y">--channel y</option><option value="--channel z">--channel z</option><option value="--channel ch0">--channel ch0</option><option value="--channel ch1">--channel ch1</option><option value="--channel ch2">--channel ch2</option><option value="--channel ch3">--channel ch3</option><option value="--low-hz 100 --high-hz 800">--low-hz 100 --high-hz 800</option></select>
     </div>
-    <div class="pb-module" data-tool="gyroscope">
+    <div class="pb-module" data-tool="gyroscope" data-axes="roll pitch yaw">
       <span class="pb-name">gyroscope</span>
-      <select class="pb-param" aria-label="Source gyroscope arguments"><option value="">Default</option><option value="--axis roll">--axis roll</option><option value="--axis pitch">--axis pitch</option><option value="--axis yaw">--axis yaw</option></select>
+      <select class="pb-param" aria-label="Source gyroscope arguments"><option value="">Default</option></select>
     </div>
     <div class="pb-module" data-tool="lid-angle">
       <span class="pb-name">lid-angle</span>
       <select class="pb-param" aria-label="Source lid-angle arguments"><option value="">Default</option><option value="--low-hz 110 --high-hz 880">--low-hz 110 --high-hz 880</option></select>
+    </div>
+    <div class="pb-module" data-tool="lid-magnetic-flux">
+      <span class="pb-name">lid-magnetic-flux</span>
+      <select class="pb-param" aria-label="Source lid-magnetic-flux arguments"><option value="">Default</option></select>
+    </div>
+    <div class="pb-module" data-tool="trackpad-force" data-axes="force fingers">
+      <span class="pb-name">trackpad-force</span>
+      <select class="pb-param" aria-label="Source trackpad-force arguments"><option value="">Default</option></select>
+    </div>
+    <div class="pb-module" data-tool="magnetometer" data-axes="x y z mag">
+      <span class="pb-name">magnetometer</span>
+      <select class="pb-param" aria-label="Source magnetometer arguments"><option value="">Default</option></select>
+    </div>
+    <div class="pb-module" data-tool="temp-sensor" data-axes="hottest|NAND CH0 temp">
+      <span class="pb-name">temp-sensor</span>
+      <select class="pb-param" aria-label="Source temp-sensor arguments"><option value="">Default</option></select>
+    </div>
+    <div class="pb-module" data-tool="power-sensor" data-axes="system gpu">
+      <span class="pb-name">power-sensor</span>
+      <select class="pb-param" aria-label="Source power-sensor arguments"><option value="">Default</option><option value="--source system">--source system</option><option value="--source gpu">--source gpu</option></select>
+    </div>
+    <div class="pb-module" data-tool="wifi-signal" data-axes="rssi noise">
+      <span class="pb-name">wifi-signal</span>
+      <select class="pb-param" aria-label="Source wifi-signal arguments"><option value="">Default</option></select>
+    </div>
+    <div class="pb-module" data-tool="latency-bandwidth" data-axes="latency bandwidth rx tx">
+      <span class="pb-name">latency-bandwidth</span>
+      <select class="pb-param" aria-label="Source latency-bandwidth arguments"><option value="">Default</option></select>
+    </div>
+    <div class="pb-module" data-tool="camera-motion">
+      <span class="pb-name">camera-motion</span>
+      <select class="pb-param" aria-label="Source camera-motion arguments"><option value="">Default</option></select>
+    </div>
+    <div class="pb-module" data-tool="airpods-accelerometer" data-axes="x y z mag">
+      <span class="pb-name">airpods-accelerometer</span>
+      <select class="pb-param" aria-label="Source airpods-accelerometer arguments"><option value="">Default</option></select>
+    </div>
+    <div class="pb-module" data-tool="airpods-gyroscope" data-axes="x y z mag">
+      <span class="pb-name">airpods-gyroscope</span>
+      <select class="pb-param" aria-label="Source airpods-gyroscope arguments"><option value="">Default</option></select>
     </div>
     <div class="pb-module" data-tool="sine">
       <span class="pb-name">sine</span>
@@ -116,7 +156,7 @@
     </div>
     <div class="pb-module" data-tool="trackpad-vibration">
       <span class="pb-name">trackpad-vibration</span>
-      <select class="pb-param" aria-label="Output trackpad-vibration arguments"><option value="">Default</option><option value="--level 0.5">--level 0.5</option></select>
+      <select class="pb-param" aria-label="Output trackpad-vibration arguments"><option value="">Default</option><option value="--level 0.5">--level 0.5</option><option value="--pitch level --volume frequency">--pitch level --volume frequency</option></select>
     </div>
     <div class="pb-module" data-tool="keyboard-brightness">
       <span class="pb-name">keyboard-brightness</span>
@@ -134,9 +174,18 @@
       <span class="pb-name">fan-speed</span>
       <select class="pb-param" aria-label="Output fan-speed arguments"><option value="">Default</option><option value="--alternate">--alternate</option></select>
     </div>
+    <div class="pb-module" data-tool="magsafe-led">
+      <span class="pb-name">magsafe-led</span>
+      <select class="pb-param" aria-label="Output magsafe-led arguments"><option value="">Default</option><option value="--color amber">--color amber</option><option value="--color green">--color green</option></select>
+    </div>
+    <div class="pb-module" data-tool="screen-color">
+      <span class="pb-name">screen-color</span>
+      <select class="pb-param" aria-label="Output screen-color arguments"><option value="">Default</option><option value="--gain 1">--gain 1</option><option value="--gain 4">--gain 4</option><option value="--pitch brightness --volume hue">--pitch brightness --volume hue</option></select>
+    </div>
   </fieldset>
 </div></div></section>
 </main>
 <footer><div class="wrap foot"><span class="identity"><img src="./mark.svg" width="26" height="26" alt=""> mac-hardware-toys</span><button type="button" class="install-command" title="Copy install command" aria-label="Copy uv tool install mac-hardware-toys"><span class="prompt" aria-hidden="true">$</span> <code>uv tool install mac-hardware-toys</code> <span class="copy-icon" aria-hidden="true">⧉</span></button><a href="https://github.com/pirate/mac-hardware-toys#readme">README ↗</a></div></footer>
 <script type="module" src="./main.js"></script>
+<dialog id="color-output" aria-label="Screen color"><button class="control" type="button">Close</button></dialog>
 </body></html>

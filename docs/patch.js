@@ -9,6 +9,8 @@ const presets = [
   ['Trackpad + metronome', 'trackpad-xy', 'mix', 'visualizer'],
   ['Haptic oscillator', 'sine', '', 'trackpad-vibration'],
   ['Caps Lock pulse', 'metronome', '', 'capslock-light'],
+  ['Camera motion → color', 'camera-motion', '', 'screen-color'],
+  ['Trackpad force → haptics', 'trackpad-force', '', 'trackpad-vibration'],
 ];
 const signals = {
   'trackpad-xy': 'Position → tones', microphone: 'Air pressure', accelerometer: 'Acceleration',
@@ -18,12 +20,29 @@ const signals = {
   mix: 'Two signals → one', speaker: 'Pressure wave', visualizer: 'Frequency spectrum',
   'trackpad-vibration': 'Haptic bursts', 'keyboard-brightness': 'Light envelope',
   'screen-brightness': 'Light envelope', 'capslock-light': 'LED on / off', 'fan-speed': 'Fan speed',
+  magnetometer:'Magnetic field · µT', 'trackpad-force':'Contact pressure',
+  'temp-sensor':'Thermal sensor', 'power-sensor':'Power draw', 'wifi-signal':'RSSI · noise', 'latency-bandwidth':'Latency · bandwidth',
+  'camera-motion':'Frame difference', 'airpods-gyroscope':'AirPods rotation', 'airpods-accelerometer':'AirPods acceleration', 'lid-magnetic-flux':'Hinge magnetic flux',
+  'screen-color':'Pitch → hue', 'magsafe-led':'MagSafe indicator',
   '': 'Signal through',
 };
 const gestures = {
   'trackpad-xy':'Drag X/Y · A–K',
   sine:'Set frequency below', metronome:'Set tempo below',
 };
+function mappingDefault(name, channel, args, mappings) {
+  if (name === 'ambient-light') return channel === 'pitch' && args === '--color-aware' ?
+    'chromaticity-x' : args.match(/^--channel (\w+)$/)?.[1] || 'lux';
+  if (name === 'power-sensor') return args.match(/^--source (\w+)$/)?.[1] || 'system';
+  if (name === 'accelerometer' && !mappings.some(select => select.value)) return 'waveform';
+  if (name === 'gyroscope') return 'roll';
+  if (name === 'trackpad-xy') return channel === 'pitch' ? 'x' : 'y';
+  if (name === 'trackpad-force') return 'force';
+  if (name === 'wifi-signal') return channel === 'pitch' ? 'rssi' : 'noise';
+  if (name === 'latency-bandwidth') return channel === 'pitch' ? 'latency' : 'bandwidth';
+  if (name === 'temp-sensor') return 'hottest';
+  return 'mag';
+}
 function argumentLabel(name,value) {
   if (!value) return name ? 'Default' : 'Direct';
   if (name === 'sine') return value + ' Hz';
@@ -40,6 +59,7 @@ export function initPatch(container, onChange, input) {
   // interactive controls always present the same tools and CLI arguments.
   const stages = [...container.querySelectorAll('.pb-column')].map(column => ({
     label: column.querySelector('legend').textContent.trim().replace(/s$/, ''),
+    axes: Object.fromEntries([...column.querySelectorAll('[data-axes]')].map(card => [card.dataset.tool, card.dataset.axes.split(card.dataset.axes.includes('|') ? '|' : ' ')])),
     tools: Object.fromEntries([...column.querySelectorAll('.pb-module')].map(card => [
       card.dataset.tool, [...card.querySelector('.pb-param').options].map(option => option.value),
     ])),
@@ -60,7 +80,7 @@ export function initPatch(container, onChange, input) {
   customOption.disabled = true;
   presetSelect.add(customOption);
   const rack = container.querySelector('.pb-rack');
-  const columns = stages.map(({label, tools}, stage) => {
+  const columns = stages.map(({label, tools, axes}, stage) => {
     const column = document.createElement('fieldset');
     column.className = 'pb-column';
     const heading = document.createElement('legend');
@@ -104,7 +124,24 @@ export function initPatch(container, onChange, input) {
       const args = card.querySelector('select');
       for (const value of choices) args.add(option(value, argumentLabel(name,value)));
       args.disabled = choices.length === 1;
-      return {name, stage, card, face, radio, args, canvas, ctx:canvas.getContext('2d'),
+      const mappings = [];
+      if (axes[name]) {
+        const controls = document.createElement('div');
+        controls.className = 'pb-mappings';
+        for (const channel of ['pitch','volume']) {
+          const label = document.createElement('label');
+          const select = document.createElement('select');
+          label.textContent = channel[0].toUpperCase()+channel.slice(1);
+          select.setAttribute('aria-label',name+' '+channel);
+          select.dataset.channel = channel;
+          select.add(option('',mappingDefault(name,channel,args.value,mappings)));
+          axes[name].forEach(axis => select.add(option(axis,axis)));
+          label.append(select); controls.append(label); mappings.push(select);
+        }
+        args.after(controls);
+        if (choices.length === 1) args.hidden = true;
+      }
+      return {name, stage, card, face, radio, args, mappings, canvas, ctx:canvas.getContext('2d'),
               marks: face.querySelector('.pb-contacts'), readout:card.querySelector('.pb-readout')};
     });
   });
@@ -142,12 +179,15 @@ export function initPatch(container, onChange, input) {
     const route = selected();
     activeRoute = route;
     const [source, transform, output] = route.map(widget => widget.name);
+    for (const widget of route) widget.card.dataset.arguments = [widget.args.value,...widget.mappings
+      .filter(select => select.value).map(select => '--'+select.dataset.channel+' '+(select.value.includes(' ') ? `'${select.value}'` : select.value))].filter(Boolean).join(' ');
     const command = route.filter(widget => widget.name)
-      .map(({name, args}) => [name, args.value].filter(Boolean).join(' ')).join(' | ');
+      .map(({name, card}) => [name, card.dataset.arguments].filter(Boolean).join(' ')).join(' | ');
     code.textContent = command;
-    const trackpad = columns[0].find(widget => widget.name === 'trackpad-xy');
-    trackpad.face.dataset.inputActive = String(trackpad.radio.checked);
-    trackpad.face.tabIndex = trackpad.radio.checked ? 0 : -1;
+    for (const pad of columns[0].filter(widget => ['trackpad-xy','trackpad-force'].includes(widget.name))) {
+      pad.face.dataset.inputActive = String(pad.radio.checked);
+      pad.face.tabIndex = pad.name === 'trackpad-xy' && pad.radio.checked ? 0 : -1;
+    }
     for (const widget of widgets) {
       // Each active cable endpoint is keyboard-reachable. Radio arrow keys
       // still give a direct path through every module, including unwired ones.
@@ -155,7 +195,15 @@ export function initPatch(container, onChange, input) {
     }
     copy.querySelector('span').textContent = 'Copy';
     connect();
-    onChange?.({index, command, source, transform, output});
+    const sourceWidget = route[0];
+    for (const select of sourceWidget.mappings) {
+      select.options[0].textContent = mappingDefault(source,select.dataset.channel,sourceWidget.args.value,sourceWidget.mappings);
+    }
+    const sourceArgs = sourceWidget.card.dataset.arguments;
+    const caption = route[0].face.querySelector('.pb-caption');
+    caption.textContent = source === 'ambient-light' && sourceArgs.includes('--color-aware') ? 'Optical color channels' :
+      source === 'ambient-light' && /^--channel [xyz]$/.test(sourceArgs) ? 'CIE ' + sourceArgs.at(-1).toUpperCase() : signals[source];
+    onChange?.({index, command, source, sourceArgs, transform, output});
   }
   function loadPreset(n) {
     if (origin) unplug();
@@ -164,16 +212,20 @@ export function initPatch(container, onChange, input) {
       const widget = column.find(item => item.name === presets[n][i + 1]);
       widget.radio.checked = true;
       widget.args.selectedIndex = 0;
+      widget.mappings.forEach(select => { select.selectedIndex = 0; });
     });
     presetSelect.value = String(n);
     emit();
   }
   presetSelect.addEventListener('change', () => loadPreset(Number(presetSelect.value)));
-  for (const {stage, name, face, radio, args} of widgets) {
+  for (const {stage, name, face, radio, args, mappings} of widgets) {
     function activate() {
       radio.checked = true;
       presetSelect.value = '-1';
       emit();
+    }
+    if (stage === 0 && name === 'trackpad-force') {
+      input?.bindSurface?.(face, () => { if (!radio.checked) activate(); });
     }
     if (stage === 0 && name === 'trackpad-xy') {
       input?.bindSurface?.(face, () => { if (!radio.checked) activate(); });
@@ -189,7 +241,14 @@ export function initPatch(container, onChange, input) {
       });
     }
     radio.addEventListener('change', activate);
-    args.addEventListener('change', activate);
+    args.addEventListener('change', () => {
+      if (name==='accelerometer' && args.value.startsWith('--axis')) mappings.forEach(select => {select.value='';});
+      activate();
+    });
+    mappings.forEach(select => select.addEventListener('change', () => {
+      if (name==='accelerometer' && select.value && args.value.startsWith('--axis')) args.value='';
+      activate();
+    }));
   }
   // The same two sockets work with a pointer drag or with two taps / Enter.
   // Capture stays on the first socket, so hit-test the destination at release.
@@ -395,6 +454,31 @@ function drawModule(panel, state, time, selected = false) {
         trace(u => (sine(u,8)*.55+sine(u,19)*.29+sine(u,35)*.16)*envelope(u)); break;
       case 'accelerometer':
         trace(u => .9*Math.sin(48*u-phase)*Math.exp(-((u-.56)**2)/.024)+.05*sine(u,13)); break;
+      // Parked source modules show the shape of their physical reading.
+      // Selected modules always use the measured buffer, including silence.
+      case 'temp-sensor':
+        trace(u=>-.57+1.35*(1-Math.exp(-Math.max(0,u-.12)*6))*Math.exp(-Math.max(0,u-.62)*2.8)); break;
+      case 'power-sensor':
+        trace(u=>-.56 + .8*Number(u>.13 && u<.42) + .44*Number(u>.23 && u<.36) + 1.14*Number(u>.61 && u<.78)); break;
+      case 'wifi-signal':
+        trace(u=>-.58+.07*sine(u,20),'#888',.9); trace(u=>.13+.2*Math.round(2.5*Math.sin(4.5*u)+1.3*Math.sin(15*u))); break;
+      case 'lid-magnetic-flux':
+        trace(u=>u<.13 || u>.87 ? -.66 : u<.34 || u>.65 ? 0 : .68); break;
+      case 'trackpad-force':
+        trace(u=>-.66 + 1.34*Math.exp(-(((u-.35)/.15)**4)) + .7*Math.exp(-(((u-.77)/.09)**2))); break;
+      case 'airpods-accelerometer':
+        trace(u=>.76*sine(u,4)*Math.exp(-(((u-.38)/.29)**2))+.15*sine(u,7)); break;
+      case 'airpods-gyroscope':
+        trace(u=>.69*Math.sin(2*Math.PI*(u+.47*u*u)),'#888',1);
+        trace(u=>.7*Math.sin(2*Math.PI*(1.4*u-.18))+.17*sine(u,3)); break;
+      case 'magnetometer':
+        trace(u=>.61*Math.cos(u*6.3),'#777',.9); trace(u=>.42*Math.sin(u*6.3+.45),'#aaa',1);
+        trace(u=>.71*Math.sin(u*6.3-.39)); break;
+      case 'latency-bandwidth':
+        trace(u=>-.45+.18*Math.floor(4*Math.exp(-((u-.6)**2)/.013)),'#888',1);
+        trace(u=>-.1+.16*Math.floor(4*Math.sin(3.14*u)**2)+.1*sine(u,19)); break;
+      case 'camera-motion':
+        trace(u=>-.6+Math.abs(sine(u,13))*(1.3*Math.exp(-((u-.34)**2)/.018)+.87*Math.exp(-((u-.76)**2)/.008))); break;
       case 'heartbeat':
         trace(u => {const v=(u*2+.08*phase)%1; return .87*Math.sin((v-.3)*33)*Math.exp(-((v-.35)**2)/.010)+.06*sine(u,9)}); break;
       case 'metronome':trace(u=>beat(u)*sine(u,36)); break;
@@ -410,7 +494,7 @@ function drawModule(panel, state, time, selected = false) {
       case 'autotune':
         trace(u=>.82*Math.sin(6*u+phase*.2),'#888',1);
         trace(u=>Math.round(3*Math.sin(6*u+phase*.2))*.27);break;
-      case 'capslock-light':trace(u=>envelope(u)>.54 ? .75 : -.75);break;
+      case 'magsafe-led': case 'capslock-light':trace(u=>envelope(u)>.54 ? .75 : -.75);break;
       case 'keyboard-brightness':case 'screen-brightness':case 'fan-speed':
         trace(u=>name==='fan-speed' ? .5*Math.tanh(5*Math.sin(u*8-phase)) : 1.5*envelope(u)-.7);break;
       case 'trackpad-vibration':trace(u=>sine(u,14)*envelope(u));break;

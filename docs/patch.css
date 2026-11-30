@@ -118,3 +118,13 @@
 .pb-contacts i::after { content: ''; width: 3px; height: 3px; border-radius: 50%; background: white; position: absolute; left: 2px; top: 2px; }
 
 .pb-sensor a { font-size:.72rem; text-decoration:underline; text-underline-offset:2px; }
+.pb-mappings { display:flex; flex-wrap:wrap; gap:.2rem .6rem; margin:.25rem .65rem; }
+.pb-mappings label { display:flex; align-items:center; gap:.3rem; font-size:.7rem; color:#bdbdb9; }
+.pb-mappings select { max-width:100%; min-width:3.7rem; padding-right:1rem; }
+.pb .pb-param[hidden] { display:none; }
+.pb-module[data-tool="trackpad-force"] .pb-face { touch-action:none; user-select:none; -webkit-user-select:none; }
+@media(max-width:760px) {
+  .pb-mappings { flex-direction:column; margin:.2rem .25rem; }
+  .pb-mappings label { display:grid; grid-template-columns:3.9em minmax(0,1fr); gap:.25rem; font-size:.63rem; }
+  .pb-mappings select { min-width:0; width:100%; text-overflow:ellipsis; }
+}
