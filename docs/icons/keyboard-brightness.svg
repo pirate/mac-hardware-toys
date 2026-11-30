@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="80" viewBox="0 0 128 80">
+<title>keyboard-brightness</title>
+<rect width="128" height="80" rx="3" fill="#101010"/>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M15 54 92 42l21 8-79 16Z" fill="#a5a5a0" stroke="#f5f5f0" stroke-width="2.5"/>
+<path d="m15 59 19 12 79-16" fill="none" stroke="#a5a5a0" stroke-width="1.6"/>
+<g transform="translate(0 0)">
+<path d="m21 27 17-4 9 8-18 4z" fill="#101010" stroke="#f5f5f0" stroke-width="2.2"/><path d="m21 27 1 6 7 8 18-4v-6m-18 4v6" fill="#101010" stroke="#f5f5f0" stroke-width="1.7"/><path d="m29 28 7-1" fill="none" stroke="#a5a5a0" stroke-width="1.5"/><path d="m34 51-1-7m-2 3 2-4 3 3" fill="none" stroke="#f5f5f0" stroke-width="1.8"/>
+</g>
+<g transform="translate(24 -4)">
+<path d="m21 27 17-4 9 8-18 4z" fill="#101010" stroke="#f5f5f0" stroke-width="2.2"/><path d="m21 27 1 6 7 8 18-4v-6m-18 4v6" fill="#101010" stroke="#f5f5f0" stroke-width="1.7"/><path d="m29 28 7-1" fill="none" stroke="#a5a5a0" stroke-width="1.5"/><path d="m34 51-1-7m-2 3 2-4 3 3" fill="none" stroke="#f5f5f0" stroke-width="1.8"/>
+</g>
+<g transform="translate(48 -8)">
+<path d="m21 27 17-4 9 8-18 4z" fill="#101010" stroke="#f5f5f0" stroke-width="2.2"/><path d="m21 27 1 6 7 8 18-4v-6m-18 4v6" fill="#101010" stroke="#f5f5f0" stroke-width="1.7"/><path d="m29 28 7-1" fill="none" stroke="#a5a5a0" stroke-width="1.5"/><path d="m34 51-1-7m-2 3 2-4 3 3" fill="none" stroke="#f5f5f0" stroke-width="1.8"/>
+</g>
+<path d="M78 8V4m12 9 4-5m-27 6-4-4" fill="none" stroke="#a5a5a0" stroke-width="1.6"/>
+</g>
+</svg>

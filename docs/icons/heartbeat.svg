@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="148" height="80" viewBox="0 0 148 80" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<title>heartbeat</title>
+<rect width="148" height="80" rx="3" fill="#101010"/>
+<path d="M12 61 37 45l70 4 28 14-26 8-97-5Z" stroke="#f1f0ea" stroke-width="1.5" fill="#101010"/>
+<path d="m12 61 97 5 26-3m-26 3v5" stroke="#aaa9a3" stroke-width="1.1" fill="none"/>
+<path d="m24 60 16-10 23 1-14 11Zm34 2 7-4 23 1 9 5" stroke="#6b6b66" stroke-width="1" fill="none"/>
+<path d="m16 28 31 12q4 2 11 0l12-3q4-1 8 2l11 9q3 3 0 5-2 2-6-1l-9-6 7 6q3 3 0 5-2 2-5-1l-10-8 5 6q2 3 0 4-3 2-6-1l-8-7 3 5q1 3-2 4-2 0-4-2l-8-8q-5-1-11-3L13 40" stroke="#f1f0ea" stroke-width="1.85" fill="#101010"/>
+<path d="M18 29l-4 10m9-8-4 10" stroke="#aaa9a3" stroke-width="1.15" fill="none"/>
+<path d="M63 32h13l5-5 6 7 6-22 6 26 5-9 4 3h22" stroke="#f1f0ea" stroke-width="1.65" fill="none"/>
+<path d="M82 58q6 3 11-1m-14 4q10 5 18-1" stroke="#aaa9a3" stroke-width="1" fill="none"/>
+</svg>

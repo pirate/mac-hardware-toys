@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="148" height="80" viewBox="0 0 148 80" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<title>volume-shift</title>
+<rect width="148" height="80" rx="3" fill="#101010"/>
+<path d="M47 59 62 10h25L73 59Zm0 0v6h26l14-48v-7m-14 49v6" stroke="#f1f0ea" stroke-width="1.5" fill="#101010"/>
+<path d="M57 54 68 16m-8 38 11-38" stroke="#aaa9a3" stroke-width="1" fill="none"/>
+<path d="m53 34 19 0 4-9-20 0Zm0 0 3 4h18l2-13m-3 9 1 4" stroke="#f1f0ea" stroke-width="1.65" fill="#101010"/>
+<path d="m54.5 29.5h19" stroke="#f1f0ea" stroke-width="1" fill="none"/>
+<path d="M83 52h5m-3-8h5m-3-8h5m-3-8h5m-3-8h5" stroke="#aaa9a3" stroke-width="1.25" fill="none"/>
+<path d="M7 47h4q3 0 5-5 3-9 6 0t6 0 6 0 6 0" stroke="#aaa9a3" stroke-width="1.65" fill="none"/>
+<path d="M97 46q3 0 6-12t6 0 6 0 6 0 6 0 6 0h6" stroke="#f1f0ea" stroke-width="1.8" fill="none"/>
+</svg>

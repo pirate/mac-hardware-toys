@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="80" viewBox="0 0 128 80">
+<title>airpods-accelerometer</title>
+<rect width="128" height="80" rx="3" fill="#101010"/>
+<g stroke-linejoin="round" stroke-linecap="round">
+<g transform="translate(66 37) rotate(19)">
+<path d="M-11-16q6-9 18-5l10 4q6 3 4 9-1 5-7 6l-6 1-1 26q0 6-5 6t-5-6l1-26q-10-2-11-8 0-4 2-7Z" fill="#f5f5f0" stroke="#f5f5f0" stroke-width="2.3"/><ellipse cx="12" cy="-12" rx="6.3" ry="3.1" transform="rotate(10 12 -12)" fill="#101010" stroke="#101010" stroke-width="1"/><ellipse cx="-5" cy="-11" rx="4.2" ry="1.6" transform="rotate(-48 -5 -11)" fill="#101010" stroke="#101010" stroke-width="0"/><path d="M-2 24h7" fill="none" stroke="#101010" stroke-width="1.4"/>
+</g>
+<path d="m40 14-5 13m-3-6-5 15m6-2-3 9m49-34-2 5" fill="none" stroke="#a5a5a0" stroke-width="2.3"/>
+<path d="M99 24v31m-5-6 5 7 5-7M31 57l-6 13m-1-6 1 7 6-3" fill="none" stroke="#f5f5f0" stroke-width="2.5"/>
+</g>
+</svg>

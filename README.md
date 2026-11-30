@@ -10,45 +10,45 @@ This repo exposes that hardware as small, fast, composable Unix CLIs backed by A
 
 * **Sensors**
 
-  * 📳 [`accelerometer`](#accelerometer)
-  * 🎧 [`airpods-accelerometer`](#airpods-accelerometer)
-  * 🎧 [`airpods-gyroscope`](#airpods-gyroscope)
-  * 💡 [`ambient-light`](#ambient-light)
-  * 📷 [`camera-motion`](#camera-motion)
-  * 🪐 [`gyroscope`](#gyroscope)
-  * 🌐 [`latency-bandwidth`](#latency-bandwidth)
-  * 💻 [`lid-angle`](#lid-angle)
-  * 🧲 [`lid-magnetic-flux`](#lid-magnetic-flux)
-  * 🧭 [`magnetometer`](#magnetometer)
-  * 🎤 [`microphone`](#microphone)
-  * ⚡ [`power-sensor`](#power-sensor)
-  * 〰️ [`sine`](#sine)
-  * 🌡️ [`temp-sensor`](#temp-sensor)
-  * 👇 [`trackpad-force`](#trackpad-force)
-  * 👆 [`trackpad-xy`](#trackpad-xy)
-  * 📶 [`wifi-signal`](#wifi-signal)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/accelerometer.svg"> `accelerometer`](#accelerometer)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/airpods-accelerometer.svg"> `airpods-accelerometer`](#airpods-accelerometer)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/airpods-gyroscope.svg"> `airpods-gyroscope`](#airpods-gyroscope)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/ambient-light.svg"> `ambient-light`](#ambient-light)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/camera-motion.svg"> `camera-motion`](#camera-motion)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/gyroscope.svg"> `gyroscope`](#gyroscope)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/latency-bandwidth.svg"> `latency-bandwidth`](#latency-bandwidth)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/lid-angle.svg"> `lid-angle`](#lid-angle)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/lid-magnetic-flux.svg"> `lid-magnetic-flux`](#lid-magnetic-flux)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/magnetometer.svg"> `magnetometer`](#magnetometer)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/microphone.svg"> `microphone`](#microphone)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/power-sensor.svg"> `power-sensor`](#power-sensor)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/sine.svg"> `sine`](#sine)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/temp-sensor.svg"> `temp-sensor`](#temp-sensor)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/trackpad-force.svg"> `trackpad-force`](#trackpad-force)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/trackpad-xy.svg"> `trackpad-xy`](#trackpad-xy)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/wifi-signal.svg"> `wifi-signal`](#wifi-signal)
 
 * **Transformers**
 
-  * 🎼 [`autotune`](#autotune)
-  * 🗜 [`bandpass`](#bandpass-low_hz-high_hz)
-  * ⏭ [`frequency-shift`](#frequency-shift-factor)
-  * ❤️ [`heartbeat`](#heartbeat)
-  * 🥁 [`metronome`](#metronome-bpm)
-  * 🎚 [`mix`](#mix)
-  * 🎚 [`volume-shift`](#volume-shift-gain)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/autotune.svg"> `autotune`](#autotune)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/bandpass.svg"> `bandpass`](#bandpass-low_hz-high_hz)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/frequency-shift.svg"> `frequency-shift`](#frequency-shift-factor)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/heartbeat.svg"> `heartbeat`](#heartbeat)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/metronome.svg"> `metronome`](#metronome-bpm)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/mix.svg"> `mix`](#mix)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/volume-shift.svg"> `volume-shift`](#volume-shift-gain)
 
 * **Outputs**
 
-  * 🟢 [`capslock-light`](#capslock-light)
-  * 𖣘 [`fan-speed`](#fan-speed)
-  * ⌨️ [`keyboard-brightness`](#keyboard-brightness)
-  * 🔌 [`magsafe-led`](#magsafe-led)
-  * 🔆 [`screen-brightness`](#screen-brightness)
-  * 🌈 [`screen-color`](#screen-color)
-  * 🔈 [`speaker`](#speaker)
-  * 📳 [`trackpad-vibration`](#trackpad-vibration)
-  * 📊 [`visualizer`](#visualizer)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/capslock-light.svg"> `capslock-light`](#capslock-light)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/fan-speed.svg"> `fan-speed`](#fan-speed)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/keyboard-brightness.svg"> `keyboard-brightness`](#keyboard-brightness)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/magsafe-led.svg"> `magsafe-led`](#magsafe-led)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/screen-brightness.svg"> `screen-brightness`](#screen-brightness)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/screen-color.svg"> `screen-color`](#screen-color)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/speaker.svg"> `speaker`](#speaker)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/trackpad-vibration.svg"> `trackpad-vibration`](#trackpad-vibration)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/visualizer.svg"> `visualizer`](#visualizer)
 
 
 ---
@@ -139,66 +139,71 @@ For sensors with multiple dimensions, choose what drives each tone with `--pitch
 
 ### `accelerometer`
 
-- Purpose: read Apple SPU accelerometer and emit mono signal.
-- Use `--axis x|y|z|mag` for a measured waveform up to 800 Hz. Use `--pitch` and `--volume` for a tone, for example `accelerometer --pitch=x --volume=mag | speaker`.
-- Notes: requires root; when run from a terminal it auto-prompts via `sudo`.
+Stream acceleration along X, Y, Z, or their combined magnitude. Select `--pitch` and `--volume` to play the axes as a tone.
 
-### `ambient-light`
-
-- Map illuminance to a tone, or use `--color-aware` for chromaticity as pitch and illuminance as volume. Choose individual measurements with `--pitch` and `--volume`.
-- The default tone rises from 500 Hz to 5000 Hz over 0–20,000 lux on a logarithmic scale.
-- Args: `--rate`, `--low-hz`, `--high-hz`, `--low-volume`, `--high-volume`, `--json`.
-
-### `lid-angle`
-
-- Purpose: read lid angle sensor and emit tone mapped from lid closed to open.
-- Default mapping: `500 Hz -> 5000 Hz` and low volume -> high volume as angle goes `--angle-min -> --angle-max`.
-- Args: `--rate`, `--low-hz`, `--high-hz`, `--low-volume`, `--high-volume`, `--angle-min`, `--angle-max`, `--json`.
-- Notes: requires root; when run from a terminal it auto-prompts via `sudo`.
-
-### `gyroscope`
-
-- Purpose: read fused orientation (accel+gyro, Mahony AHRS) and emit tone mapped from the selected orientation axis.
-- Default mapping: `500 Hz -> 5000 Hz` and low volume -> high volume as selected axis angle maps to `0..360`.
-- Args: `--rate`, `--low-hz`, `--high-hz`, `--low-volume`, `--high-volume`, `--json`, `--pitch roll|pitch|yaw`, `--volume roll|pitch|yaw`, `--decimate`.
-- Notes: requires root; when run from a terminal it auto-prompts via `sudo`.
-  - `roll`/`pitch` are absolute to gravity; `yaw` is relative and can drift without magnetometer.
+```bash
+accelerometer --pitch=x --volume=mag | speaker
+```
 
 ### `airpods-accelerometer`
 
-Turn head acceleration into a tone with motion-capable AirPods.
+Play the acceleration of your head as you move while wearing motion-capable AirPods.
 
 ```bash
-airpods-accelerometer --pitch y | visualizer
+airpods-accelerometer --pitch=y --volume=mag | speaker
 ```
 
 ### `airpods-gyroscope`
 
-Turn head rotation speed into a tone with motion-capable AirPods.
+Play how quickly you turn your head, measured in degrees per second by motion-capable AirPods.
 
 ```bash
-airpods-gyroscope --pitch z | speaker
+airpods-gyroscope --pitch=z --volume=x | visualizer
+```
+
+### `ambient-light`
+
+Play the light falling on the display bezel. With `--color-aware`, light color controls pitch and illuminance controls volume.
+
+```bash
+ambient-light --color-aware | speaker
 ```
 
 ### `camera-motion`
 
-Turn movement between camera frames into a tone.
+Turn changes between successive camera frames into a tone. More movement raises its pitch and volume.
 
 ```bash
 camera-motion | screen-color
 ```
 
-### `latency-bandwidth`
+### `gyroscope`
 
-Hear network latency as pitch and interface traffic as volume. Faster replies raise the pitch; more traffic raises the volume.
+Turn the MacBook’s roll, pitch, or yaw into a tone as you tilt the lid and base together.
 
 ```bash
-latency-bandwidth | visualizer
+gyroscope --pitch=roll --volume=yaw | speaker
+```
+
+### `latency-bandwidth`
+
+Hear network latency as pitch and interface traffic as volume. Faster replies raise the pitch and more traffic raises the volume.
+
+```bash
+latency-bandwidth --pitch=latency --volume=rx | visualizer
+```
+
+### `lid-angle`
+
+Opening and closing the lid changes the tone’s pitch and volume.
+
+```bash
+lid-angle | speaker
 ```
 
 ### `lid-magnetic-flux`
 
-Read the raw magnetic flux value from the lid sensor.
+Stream the raw magnetic reading from the lid sensor.
 
 ```bash
 lid-magnetic-flux --json
@@ -206,23 +211,31 @@ lid-magnetic-flux --json
 
 ### `magnetometer`
 
-Read a three-axis HID magnetic field sensor.
+Read a connected three-axis HID magnetometer in microteslas. Select an axis or the total field strength for each tone control.
 
 ```bash
-magnetometer --json
+magnetometer --pitch=x --volume=mag | speaker
+```
+
+### `microphone`
+
+Capture mono audio from a microphone. Use `--list-devices` to find the input you want.
+
+```bash
+microphone | autotune | speaker
 ```
 
 ### `power-sensor`
 
-Turn system or GPU power consumption into a tone.
+Play the Mac’s system or GPU power draw in watts. Each can control a different part of the tone.
 
 ```bash
-power-sensor --source gpu | visualizer
+power-sensor --pitch=gpu --volume=system | visualizer
 ```
 
 ### `sine`
 
-Generate a mono sine wave at the given frequency.
+Generate a mono sine wave at the given frequency in hertz.
 
 ```bash
 sine 440 | speaker
@@ -230,7 +243,7 @@ sine 440 | speaker
 
 ### `temp-sensor`
 
-Turn a temperature reading into a tone. List available sensors with `--list`.
+Play temperatures from the Mac’s thermal probes. Run `temp-sensor --list` to see their names and readings in °C.
 
 ```bash
 temp-sensor | visualizer
@@ -238,15 +251,15 @@ temp-sensor | visualizer
 
 ### `trackpad-force`
 
-Play a tone with Force Touch pressure.
+Press harder on a Force Touch trackpad to raise the tone. Map total force and the number of fingers independently.
 
 ```bash
-trackpad-force | speaker
+trackpad-force --pitch=fingers --volume=force | speaker
 ```
 
 ### `trackpad-xy`
 
-Play one tone per touch. X controls pitch and Y controls volume.
+Play one tone per touch. Slide right for higher pitch and up for more volume.
 
 ```bash
 trackpad-xy --low-hz 110 --high-hz 880 | speaker
@@ -254,62 +267,106 @@ trackpad-xy --low-hz 110 --high-hz 880 | speaker
 
 ### `wifi-signal`
 
-Turn Wi-Fi signal strength and noise into a tone. Select either metric for pitch or volume with `--pitch` and `--volume`.
+Play the Wi-Fi signal strength and noise measured by the radio. Choose which dBm reading controls each part of the tone.
 
 ```bash
-wifi-signal --pitch rssi --volume noise | speaker
+wifi-signal --pitch=rssi --volume=noise | speaker
 ```
-
-### `microphone`
-
-- Purpose: capture mono mic signal and emit stream.
-- Args: `--rate <hz>`, `--block-size <frames>`.
-
-### `metronome [bpm]`
-
-- Purpose: emit metronome pulses; with piped stdin it auto-detects/follows BPM.
-- Args: optional `bpm`, `--rate` (fixed mode), `--pulse-ms`, `--tone-hz`, `--level`, `--accent-every`, `--accent-gain`, `--block-size`, `--count`, `--min-bpm`, `--max-bpm`, `--detect-low-hz`, `--detect-high-hz`, `--self-echo-ms`, `--follow`, `--debug`, `--raw-output`.
-
----
 
 ### `autotune`
 
-- Purpose: tune pitches in a mono stream to the nearest notes in a scale (C major by default).
-- Args: `--scale`, `--root`, `--strength` (0–1), `--reference-hz`, `--window-seconds`, `--raw-input --rate`, `--raw-output`.
+Tune incoming pitches to the nearest notes in a scale. Choose its root with `--root`.
 
-### `mix`
-
-- Purpose: average mono streams from files, pipes, or stdin, resampling to the highest input sample rate.
-- Args: one or more input paths (use `-` once for stdin), `--raw-input --rate`, `--raw-output`.
+```bash
+trackpad-xy | autotune --scale pentatonic --root C | speaker
+```
 
 ### `bandpass <low_hz> <high_hz>`
 
-- Purpose: realtime cascaded high/low-pass filter.
-- Args: positional cutoffs or `--low/--high`, `--chunk-bytes`, `--raw-input --rate`.
+Pass the part of a signal between two frequencies.
+
+```bash
+accelerometer | bandpass 0.8 3 | visualizer
+```
 
 ### `frequency-shift <factor>`
 
-- Purpose: best-effort realtime frequency scaling, takes a scalar multiplier like 0.1~1000.
-- Args: `factor`, `--chunk-bytes`, `--raw-input --rate`.
+Multiply the frequencies in a signal. A factor of 2 moves a tone up one octave.
 
-### `volume-shift <gain>`
-
-- Purpose: scalar amplitude gain.
-- Args: `gain`, `--chunk-bytes`, `--raw-input --rate`.
+```bash
+sine 220 | frequency-shift 2 | speaker
+```
 
 ### `heartbeat`
 
-- Purpose: emit BPM/confidence JSON lines from incoming signal (typically bandpassed). When piped onward, it passes the signal through on stdout and writes JSON to stderr. Perfect for detecting your actual heartbeat from the subtle pulsing of your wrists resting on the palmrests. Also works great for detecting BPM from music.
-- Args: `--interval`, `--window-seconds`, `--emit-final`, `--chunk-bytes`, `--raw-input --rate`.
+Estimate beats per minute from a signal. Rest your wrists on the palm rests to pick up your pulse with the accelerometer.
 
----
+```bash
+accelerometer | bandpass 0.8 3 | heartbeat
+```
+
+### `metronome [bpm]`
+
+Generate beat pulses at a set tempo, or pipe in a signal to follow its beat.
+
+```bash
+metronome 120 | capslock-light
+```
+
+### `mix`
+
+Average two or more mono streams, resampling them to the highest input rate. Use `-` to include stdin.
+
+```bash
+mix <(trackpad-xy) <(metronome 120) | speaker
+```
+
+### `volume-shift <gain>`
+
+Multiply the signal amplitude by a gain. A gain of 0.5 halves the amplitude.
+
+```bash
+microphone | volume-shift 0.5 | speaker
+```
+
+### `capslock-light`
+
+Light the built-in Caps Lock key when the signal crosses a threshold. Set the LED directly with `--set 0` or `--set 1`.
+
+```bash
+metronome 120 | capslock-light
+```
+
+### `fan-speed`
+
+Map a signal to fan RPM. Use `--alternate` to switch between fans on successive beats.
+
+```bash
+metronome 120 | fan-speed --alternate --input-map beat
+```
+
+### `keyboard-brightness`
+
+Drive the keyboard backlight from a signal or pulse it a set number of times.
+
+```bash
+keyboard-brightness --pulse 15 --on-time=0.2 --off-time=0.2
+```
 
 ### `magsafe-led`
 
-Blink the MagSafe connector LED from a mono signal.
+Flash the MagSafe connector LED green or amber when a signal crosses the threshold.
 
 ```bash
-metronome 120 | magsafe-led
+metronome 120 | magsafe-led --color amber
+```
+
+### `screen-brightness`
+
+Drive the display backlight from the strength of a signal. Set a fixed percentage with `--set`.
+
+```bash
+microphone | screen-brightness
 ```
 
 ### `screen-color`
@@ -322,49 +379,27 @@ microphone | screen-color
 
 ### `speaker`
 
-- Purpose: play incoming stream on default output device.
-- Args: `--device-rate`, `--block-size`.
+Play a mono stream through the default audio output.
+
+```bash
+sine 440 --seconds 1 | speaker
+```
 
 ### `trackpad-vibration`
 
-- Purpose: drive the Force Touch trackpad haptic motor from incoming pitch and signal strength, or vibrate a fixed number of times.
-- Args: `--pulse`, `--on-time`, `--off-time`, `--frequency`, `--level`, `--gain`, `--send-hz`, `--raw-input --rate`.
-- Notes:
-  - `--pulse=<N>` ignores stdin and vibrates N times; `--on-time` and `--off-time` are seconds (both default to `0.2`).
-  - With piped input, RMS signal strength controls vibration intensity at `--send-hz` (default `50`, range `10..200`). `--gain` scales the input before clipping to `0..1`; `--level` sets maximum strength (`0..1`, default `1`). Silence produces no vibration.
-  - The motor follows the strongest input pitch, clamped to 100–4000 Hz. Standalone pulses use `--frequency` (default 200 Hz).
-  - Uses the same private `MultitouchSupport` actuator APIs as [nospeaker](https://github.com/os6/nospeaker). Requires macOS and a Force Touch MacBook trackpad or Magic Trackpad 2 or newer; prefers the built-in trackpad. No extra binary or root access is required by the command.
+Drive the Force Touch motor with the incoming pitch and signal strength, or generate a fixed number of pulses.
 
-### `capslock-light`
-
-- Purpose: control the built-in Caps Lock LED. Set it on or off, blink it a fixed number of times, or light it when a piped signal crosses a threshold.
-- Args: `--set 0|1`, `--pulse <count>`, `--on-time`, `--off-time`, `--threshold`, `--gain`, `--send-hz`, `--raw-input --rate`.
+```bash
+trackpad-xy --low-hz 110 --high-hz 880 | trackpad-vibration
+```
 
 ### `visualizer`
 
-- Purpose: terminal waveform + level monitor.
-- Args: `--fps`, `--window-seconds`, `--chunk-bytes`, `--raw-input --rate`.
+Watch the waveform, frequency spectrum, and level of a mono stream in the terminal.
 
-### `keyboard-brightness`
-
-- Purpose: beat-follow keyboard backlight control.
-- Args: `--send-hz`, `--fade-ms`, `--gain`, `--attack-ms`, `--release-ms`, `--baseline-ms`, `--decay-per-s`, `--debug`, `--as-root`, `--pulse`, `--on-time`, `--off-time`, `--set`.
-- Notes:
-  - `--set=<0..100>` without `--pulse` sets brightness and exits immediately (ignores stdin).
-  - `--pulse=<N>` ignores stdin and pulses N times; `--set` controls pulse max brightness.
-
-### `screen-brightness`
-
-- Purpose: beat-follow display brightness control.
-- Args: `--send-hz`, `--min-level`, `--max-level`, `--gain`, `--attack-ms`, `--release-ms`, `--baseline-ms`, `--decay-per-s`, `--debug`, `--no-restore`, `--pulse`, `--on-time`, `--off-time`, `--set`.
-- Notes:
-  - `--set=<0..100>` without `--pulse` sets display brightness and exits immediately (ignores stdin).
-  - `--pulse=<N>` ignores stdin and pulses N times; `--set` controls pulse max brightness.
-
-### `fan-speed`
-
-- Purpose: signal-follow fan RPM control (both fans in sync by default; beat-alternating optional).
-- Args: `--send-hz`, `--min-rpm`, `--max-rpm`, `--min-frac`, `--max-frac`, `--pulse-depth`, `--couple`, `--alternate`, `--input-map`, `--beat-threshold`, `--beat-hold-ms`, `--gain`, `--attack-ms`, `--release-ms`, `--baseline-ms`, `--decay-per-s`, `--debug`, `--no-restore`.
+```bash
+microphone | visualizer
+```
 
 ---
 
@@ -497,21 +532,9 @@ accelerometer \
 
 ---
 
-## Notes
-
-- `accelerometer` requires root (AppleSPU HID access) and will auto-reexec through `sudo` by default.
-- `lid-angle` and `gyroscope` do the same for AppleSPU HID access.
-- Set `MSIG_AUTO_SUDO=0` to disable auto-reexec and only print rerun guidance on stderr.
-- `microphone`/`speaker` depend on `sounddevice` + PortAudio runtime.
-- `trackpad-vibration` uses private MultitouchSupport APIs via Python `ctypes`; the upstream API implementation is credited in `lib/NOSPEAKER_LICENSE`.
-- Keyboard/display brightness tools need supported hardware/permissions.
-- `keyboard-brightness` uses the bundled Apple Silicon KBPulse binary at `lib/KBPulse` (arm64).
-- `fan-speed` uses AppleSMC private IOKit APIs on Apple Silicon; writing fan targets typically requires `sudo`.
-- `frequency-shift` is intentionally lightweight and artifact-prone at extreme factors.
-
 ### Development Setup
 
-```python
+```bash
 git clone https://github.com/pirate/mac-hardware-toys
 cd mac-hardware-toys
 
@@ -533,7 +556,7 @@ sine 2 --rate 200 --raw-output | bandpass 0.8 3 --raw-input --rate 200 | heartbe
 metronome 120 --raw-output | capslock-light --raw-input --rate 44100
 ```
 
-The three sensor tone sources scale their frequency range together when the upper tone reaches half the requested sample rate. `speaker --device-rate` sets the separate playback rate. `heartbeat --json` writes estimates to stdout even when redirected.
+Sensor tone sources scale their frequency range together when the upper tone reaches half the requested sample rate. `speaker --device-rate` sets the separate playback rate. `heartbeat --json` writes estimates to stdout even when redirected.
 
 ---
 

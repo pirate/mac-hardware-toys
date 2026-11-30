@@ -74,10 +74,134 @@ export function drawOutputPreview(canvas,name,response,time,reducedMotion=false)
   return true;
 }
 
+const iconImages = new Map();
+const latestScene = new WeakMap();
+
+function icon(name, canvas) {
+  if (!iconImages.has(name)) {
+    const img = new Image();
+    iconImages.set(name, img);
+    // A reduced-motion scene can be idle when an SVG finishes loading.
+    // Repaint the current route, even if it changed while this image loaded.
+    img.onload = () => {
+      const scene = latestScene.get(canvas);
+      if (scene && canvas.isConnected) drawHardware(canvas, ...scene);
+    };
+    img.src = new URL(`./icons/${name}.svg`, import.meta.url).href;
+  }
+  return iconImages.get(name);
+}
+
+function paintInstrument(c,img,x,y,width,height,name,response,time,reduced) {
+  c.save();
+  const level = clamp(response?.level || 0);
+  const shake = response && name === 'trackpad-vibration' && !reduced ? Math.sin(time*47)*level*2 : 0;
+  c.translate(x-width/2+shake,y-height/2);
+  c.scale(width/img.naturalWidth,height/img.naturalHeight);
+  c.drawImage(img,0,0);
+  // Draw directly in the SVG's viewBox so the moving element stays registered
+  // to the key, rotor, cone or display at every scale and device pixel ratio.
+  if (response) {
+    if (name === 'fan-speed' && !reduced) {
+      c.beginPath(); c.arc(59,40,27,0,tau); c.clip();
+      c.translate(59,40); c.rotate(response.angles?.[0] || 0);
+      c.drawImage(img,-59,-40);
+    } else if (name === 'capslock-light') {
+      dot(c,[76,23],3,level?'#111':'#444',level?'#fff':'#161616');
+    } else if (name === 'magsafe-led') {
+      c.beginPath(); c.ellipse(65,33,4.6,1.9,-.30,0,tau);
+      c.fillStyle=response.color || '#171717'; c.fill();
+    } else if (name === 'screen-color') {
+      c.fillStyle=response.color || '#101010'; c.fillRect(29,20,71,32);
+    } else if (name === 'screen-brightness') {
+      c.fillStyle=gray(.05+.93*level); c.fillRect(24,16,79,40);
+      dot(c,[64,36],7,level>.55?'#151515':'#aaa');
+    } else if (name === 'keyboard-brightness') {
+      for (let k=0;k<3;k++) {
+        const x=24*k,y=-4*k;
+        line(c,[[29+x,28+y],[36+x,27+y]],gray(.28+.72*level),1.8+level);
+      }
+    } else if (name === 'visualizer' && response.bands?.length) {
+      c.fillStyle='#101010'; c.fillRect(31,18,79,31);
+      c.fillStyle='#f5f5f0';
+      for(let i=0;i<16;i++) {
+        const height=Math.max(1,27*sample(response.bands,i/15));
+        c.fillRect(33+i*4.8,47-height,2.8,height);
+      }
+    } else if (name === 'speaker' && !reduced) {
+      const excursion=1+.18*clamp(sample(response.wave,.5),-1,1);
+      c.beginPath(); c.ellipse(60,49,8.2*excursion,9.5*excursion,.19,0,tau);
+      c.strokeStyle='#f5f5f0'; c.stroke();
+    }
+  }
+  c.restore();
+}
+
+function drawInstruments(canvas, viewport, state, patch, time) {
+  const {c,w,h} = viewport, compact = h < 110;
+  const response = state.outputResponse || {};
+  const imageWidth = w * .39, maxHeight = h * (compact ? .54 : .60);
+  const mid = h * .48, left = w * .216, right = w * .784;
+  const loudest = state.sourceTones?.reduce((prev, tone) => !prev || tone.level > prev.level ? tone : prev, null);
+  const inputReading = state.sensorReading || (state.sourceRms > .0001 && loudest?.hz
+    ? Math.round(loudest.hz) + ' Hz' : state.micEnabled ? Math.round(100 * state.sourceRms) + '% RMS' : '');
+  const outputReading = response.readout || '';
+  c.save();
+  for (const [name, x, output] of [[patch.source,left,false],[patch.output,right,true]]) {
+    const img = icon(name, canvas);
+    if (!img.complete || !img.naturalWidth) continue;
+    const scale = Math.min(imageWidth / img.naturalWidth, maxHeight / img.naturalHeight);
+    const width = scale * img.naturalWidth, height = scale * img.naturalHeight;
+    paintInstrument(c,img,x,mid,width,height,name,output ? response : null,time,state.reducedMotion);
+  }
+
+  // The wire carries the post-transform samples; limiting the sweep to 15 ms
+  // leaves individual oscillations legible inside the narrow patch cable.
+  const x1 = left + imageWidth*.48, x2 = right - imageWidth*.48;
+  const wave = state.transformedWave, peak = compact ? 5 : 11;
+  const count = Math.min(wave?.length || 0, Math.round(.015 * (state.sampleRate || 48000)));
+  line(c, [[x1,mid],[x2,mid]], '#73736e', .8);
+  if (count > 1) {
+    line(c,series(90, u => {
+      const v = wave[wave.length-count+Math.round(u*(count-1))];
+      return [x1+u*(x2-x1), mid-peak*clamp(v,-1,1)*Math.sin(Math.PI*u)];
+    }), '#f5f5ef', 1.3);
+  }
+  dot(c,[x1,mid],2,'#ddd','#080808');
+  line(c,[[x2-4,mid-3],[x2,mid],[x2-4,mid+3]],'#ddd',1.2);
+
+  const labelSize = compact ? 10 : 12;
+  c.font = `${labelSize}px ui-monospace, monospace`;
+  c.fillStyle = '#f3f3ee';
+  c.textBaseline = 'middle';
+  c.textAlign = 'center';
+  c.fillText(patch.source,left,compact ? 9 : h*.13,w*.41);
+  c.fillText(patch.output,right,compact ? 9 : h*.13,w*.41);
+  c.font = `${compact ? 9 : 10}px ui-monospace, monospace`;
+  c.fillStyle = '#bebeb8';
+  const readY = compact ? h-8 : h*.87;
+  if (inputReading) c.fillText(inputReading,left,readY,w*.42);
+  if (outputReading) {
+    c.fillText(outputReading,right,readY,w*.41);
+    if (response.color) {
+      const span = Math.min(w*.41,c.measureText(outputReading).width);
+      dot(c,[right-span/2-6,readY],2.5,'#aaa',response.color);
+    }
+  }
+  c.restore();
+}
+
 // Project every component through the same axes so contours and contacts stay
 // on the laptop as the sensor moves its lid or the motor shakes its chassis.
 export function drawHardware(canvas,state,patch,time) {
   const viewport=context(canvas); if(!viewport)return;
+  latestScene.set(canvas, [state,patch,time]);
+  // Touches need a surface on which to land. Other inputs are legible as
+  // their own instruments, including external sensors away from the laptop.
+  if (patch.source !== 'trackpad-xy' && patch.source !== 'trackpad-force') {
+    drawInstruments(canvas, viewport, state, patch, time);
+    return;
+  }
   const {c,w,h}=viewport, effect=patch.output;
   const r=state.outputResponse ?? {};
   const level=clamp(r.level??state.level??0), wave=r.wave??state.transformedWave??[];
@@ -85,7 +209,8 @@ export function drawHardware(canvas,state,patch,time) {
   const phase=reduced?0:time;
   // Leave room for the sensor and output labels above and below the laptop
   // even when the waveform shares its width or the mobile layout is stacked.
-  const size=Math.min(w*.29,(h-28)*.465),cx=w/2,cy=14+(h-28)*.77;
+  const wide = w/h > 2.6;
+  const size=Math.min(w*.29,(h-(wide?10:28))*.465),cx=wide?w*.29:w/2,cy=(wide?6:14)+(h-(wide?10:28))*.77;
   const motor=effect==='trackpad-vibration',speaker=effect==='speaker',fan=effect==='fan-speed';
   // Slow the drawn motion enough to read. Actual carrier cycles appear on the pad.
   const vibrato=motor && !reduced ? level*Math.sin(phase*(15+4*Math.log2((r.frequency||200)/100))) : 0;
@@ -172,7 +297,13 @@ export function drawHardware(canvas,state,patch,time) {
   };
   const anchors={'trackpad-vibration':p(0,-.35),'fan-speed':p(.52,.31),speaker:p(.92,.22),
     'keyboard-brightness':p(.05,.2),'capslock-light':p(-.802,.289)};
-  const src=sourceAnchors[patch.source],dst=anchors[effect]??screen(.68,.58);
+  const src=sourceAnchors[patch.source] ?? p(0,-.35),dst=anchors[effect]??screen(.68,.58);
+  if (patch.source === 'trackpad-force' && state.sensorEnabled && state.sourceRms > .0001) {
+    // The pressure footprint responds to the actual strength of the contact.
+    const radius = 3 + Math.min(1,state.sourceRms)*size*.21;
+    c.beginPath(); c.ellipse(...src,radius,radius*.48,-.2,0,tau);
+    c.strokeStyle='#eee'; c.lineWidth=1.25; c.stroke();
+  }
   for(const pt of [src,dst])if(pt)dot(c,pt,4,'#fff');
   c.font='11px ui-monospace, monospace';
   if(src) {
@@ -180,10 +311,27 @@ export function drawHardware(canvas,state,patch,time) {
     const elbow=10+c.measureText(patch.source).width;
     stroke([[10,16],[elbow,16],src],'#777',.8);
   }
-  const label=r.readout || effect;
+  if (patch.source === 'trackpad-force' && state.sensorReading) {
+    c.fillStyle='#bbb'; c.fillText(state.sensorReading,10,29);
+  }
+  const label=r.readout ? effect+' · '+r.readout : effect;
   c.textAlign='right'; c.fillStyle='#ddd'; c.fillText(label,w-10,h-5);
-  const elbow=w-10-c.measureText(label).width;
-  stroke([[w-10,h-19],[elbow,h-19],dst],'#777',.8);
+  if (wide) {
+    // The short mobile canvas has room for a transducer close-up beside the
+    // laptop, leaving the actual pad and moving fingers visible together.
+    const img = icon(effect,canvas), center = w*.76;
+    if (img.complete && img.naturalWidth) {
+      const scale=Math.min(w*.30/img.naturalWidth,h*.58/img.naturalHeight);
+      const iw=img.naturalWidth*scale, ih=img.naturalHeight*scale;
+      paintInstrument(c,img,center,h*.44,iw,ih,effect,r,time,reduced);
+      const end=[center-iw*.50,h*.44];
+      stroke([dst,[end[0]-10,dst[1]],end],'#90908b',.9);
+      dot(c,end,2,'#ddd','#080808');
+    }
+  } else {
+    const elbow=Math.max(5,w-10-c.measureText(label).width);
+    stroke([[w-10,h-19],[elbow,h-19],dst],'#777',.8);
+  }
 }
 
 const waterfallImages = new WeakMap();

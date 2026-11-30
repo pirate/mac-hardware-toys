@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="80" viewBox="0 0 128 80">
+<title>trackpad-xy</title>
+<rect width="128" height="80" rx="3" fill="#101010"/>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M15 24 94 9q3-.5 5 3l16 31q1 3-2 4L32 67q-3 1-5-2L13 29q-1-4 2-5Z" fill="none" stroke="#f5f5f0" stroke-width="3"/>
+<path d="m14 30 15 39q1 3 4 2l81-20 2-5" fill="none" stroke="#a5a5a0" stroke-width="1.6"/>
+<path d="m24 34 72-14m-65 29 71-16m-66 28 73-18M35 25l13 33m6-37 14 33m5-37 15 32" fill="none" stroke="#a5a5a0" stroke-width="1.6"/>
+<path d="m37 56 40-9m-6-2 6 2-4 5m-36 4-6-18m-2 5 2-5 5 3" fill="none" stroke="#f5f5f0" stroke-width="2.5"/>
+<ellipse cx="70" cy="28" rx="9" ry="6" transform="rotate(-13 70 28)" fill="none" stroke="#f5f5f0" stroke-width="2"/>
+<circle cx="70" cy="28" r="2.7" fill="#f5f5f0"/>
+<ellipse cx="88" cy="36" rx="6.7" ry="4.4" transform="rotate(-13 88 36)" fill="none" stroke="#f5f5f0" stroke-width="1.6"/>
+<circle cx="88" cy="36" r="2" fill="#f5f5f0"/>
+</g>
+</svg>

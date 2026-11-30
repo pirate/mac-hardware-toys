@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="80" viewBox="0 0 128 80">
+<title>trackpad-vibration</title>
+<rect width="128" height="80" rx="3" fill="#101010"/>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="m22 28 67-13 16 8-69 16Zm0 0v4l14 9 69-14v-4" fill="#101010" stroke="#f5f5f0" stroke-width="2.5"/>
+<path d="m39 50 43-9 11 6-43 11Zm0 0v7l11 7 43-11v-6" fill="#101010" stroke="#f5f5f0" stroke-width="2.5"/>
+<path d="m47 50 7 4 29-6-7-3Z" fill="#f5f5f0" stroke="#f5f5f0" stroke-width="1.4"/>
+<path d="m43 36v9m43-17v8" fill="none" stroke="#a5a5a0" stroke-width="1.3" stroke-dasharray="2 3"/>
+<path d="m27 46-5 6 6 5m-6-15-8 10 9 10m77-26 5 5-4 7m5-16 8 9-6 11" fill="none" stroke="#f5f5f0" stroke-width="2.5"/>
+</g>
+</svg>

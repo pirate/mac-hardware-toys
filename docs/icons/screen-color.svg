@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="80" viewBox="0 0 128 80">
+<title>screen-color</title>
+<rect width="128" height="80" rx="3" fill="#101010"/>
+<g stroke-linejoin="round" stroke-linecap="round">
+<rect x="21" y="12" width="87" height="49" rx="4" fill="#101010" stroke="#f5f5f0" stroke-width="2.8"/>
+<path d="M28 19h73v34H28z" fill="#101010" stroke="#f5f5f0" stroke-width="1.4"/>
+<path d="M30 21h9v25h-9z" fill="#fbfbf8" stroke="none" stroke-width="0"/>
+<path d="M40 21h9v25h-9z" fill="#c9c9c5" stroke="none" stroke-width="0"/>
+<path d="M50 21h9v25h-9z" fill="#989893" stroke="none" stroke-width="0"/>
+<path d="M60 21h9v25h-9z" fill="#686864" stroke="none" stroke-width="0"/>
+<path d="M70 21h9v25h-9z" fill="#434340" stroke="none" stroke-width="0"/>
+<path d="M80 21h9v25h-9z" fill="#272725" stroke="none" stroke-width="0"/>
+<path d="M90 21h9v25h-9z" fill="#161616" stroke="none" stroke-width="0"/>
+<path d="M30 47h9v4h-9z" fill="#333332" stroke="none" stroke-width="0"/>
+<path d="M40 47h9v4h-9z" fill="#f2f2ed" stroke="none" stroke-width="0"/>
+<path d="M50 47h9v4h-9z" fill="#777774" stroke="none" stroke-width="0"/>
+<path d="M60 47h9v4h-9z" fill="#141414" stroke="none" stroke-width="0"/>
+<path d="M70 47h9v4h-9z" fill="#ccc" stroke="none" stroke-width="0"/>
+<path d="M80 47h9v4h-9z" fill="#888" stroke="none" stroke-width="0"/>
+<path d="M90 47h9v4h-9z" fill="#eee" stroke="none" stroke-width="0"/>
+<path d="m58 61-3 7h18l-3-7m-23 9h35" fill="none" stroke="#f5f5f0" stroke-width="2.3"/>
+<circle cx="99" cy="57" r="1.3" fill="#f5f5f0"/>
+</g>
+</svg>

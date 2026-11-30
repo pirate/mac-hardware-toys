@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="80" viewBox="0 0 128 80">
+<title>lid-angle</title>
+<rect width="128" height="80" rx="3" fill="#101010"/>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M30 58 17 11l5-2 16 47" fill="#f5f5f0" stroke="#f5f5f0" stroke-width="2.7"/>
+<path d="M31 58h72l10 5-3 3H32Z" fill="#101010" stroke="#f5f5f0" stroke-width="2.5"/>
+<path d="M37 54 61 14" fill="none" stroke="#a5a5a0" stroke-width="1.6" stroke-dasharray="4 4"/>
+<path d="M28 22a42 42 0 0 1 48 30m-4-3 4 4 2-6" fill="none" stroke="#f5f5f0" stroke-width="2.8"/>
+<path d="m37 23 1-6m8 9 3-5m6 10 4-5m4 11 4-3m2 11 6-2" fill="none" stroke="#a5a5a0" stroke-width="1.5"/>
+<circle cx="33" cy="59" r="5.4" fill="#101010" stroke="#f5f5f0" stroke-width="2.5"/>
+<circle cx="33" cy="59" r="1.8" fill="#f5f5f0"/>
+</g>
+</svg>

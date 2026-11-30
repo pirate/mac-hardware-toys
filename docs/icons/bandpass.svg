@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="148" height="80" viewBox="0 0 148 80" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<title>bandpass</title>
+<rect width="148" height="80" rx="3" fill="#101010"/>
+<path d="M13 13V65H136" stroke="#aaa9a3" stroke-width="1.25" fill="none"/>
+<path d="M16 48H135M16 32H135M39 60V15M72 60V15M105 60V15" stroke="#6b6b66" stroke-width="0.75" fill="none" stroke-dasharray="2 3"/>
+<path d="M15 61C28 61 34 57 42 45S54 19 66 18H83C95 18 99 34 106 45S118 60 133 61" stroke="#f1f0ea" stroke-width="2.2" fill="none"/>
+<path d="M47 38V65M100 36V65" stroke="#aaa9a3" stroke-width="1" fill="none"/>
+<path d="M53 60V41" stroke="#aaa9a3" stroke-width="1.4" fill="none"/>
+<path d="M60 60V31" stroke="#aaa9a3" stroke-width="1.4" fill="none"/>
+<path d="M67 60V26" stroke="#aaa9a3" stroke-width="1.4" fill="none"/>
+<path d="M74 60V25" stroke="#aaa9a3" stroke-width="1.4" fill="none"/>
+<path d="M81 60V25" stroke="#aaa9a3" stroke-width="1.4" fill="none"/>
+<path d="M88 60V30" stroke="#aaa9a3" stroke-width="1.4" fill="none"/>
+<path d="M95 60V41" stroke="#aaa9a3" stroke-width="1.4" fill="none"/>
+<circle cx="47" cy="37" r="2.5" stroke="none" stroke-width="0" fill="#f1f0ea"/>
+<circle cx="100" cy="36" r="2.5" stroke="none" stroke-width="0" fill="#f1f0ea"/>
+</svg>

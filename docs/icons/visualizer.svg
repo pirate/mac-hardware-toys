@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="148" height="80" viewBox="0 0 148 80" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<title>visualizer</title>
+<rect width="148" height="80" rx="3" fill="#101010"/>
+<path d="M25 55V15q0-4 4-4h83q4 0 4 4v40Zm0 0-11 9q-1 2 2 3h113q3-1 1-3l-14-9" stroke="#f1f0ea" stroke-width="1.8" fill="#101010"/>
+<path d="M30 17h81v33H30z" stroke="#aaa9a3" stroke-width="1.1" fill="none"/>
+<path d="M20 63h104M63 57h18l3 3H60z" stroke="#aaa9a3" stroke-width="1" fill="none"/>
+<path d="M34 43h73M34 32h73" stroke="#6b6b66" stroke-width="0.85" fill="none" stroke-dasharray="2 3"/>
+<path d="M36 46v-6" stroke="#f1f0ea" stroke-width="2.5" fill="none"/>
+<path d="M41.2 46v-10" stroke="#f1f0ea" stroke-width="2.5" fill="none"/>
+<path d="M46.4 46v-14" stroke="#f1f0ea" stroke-width="2.5" fill="none"/>
+<path d="M51.6 46v-22" stroke="#f1f0ea" stroke-width="2.5" fill="none"/>
+<path d="M56.8 46v-27" stroke="#f1f0ea" stroke-width="2.5" fill="none"/>
+<path d="M62 46v-17" stroke="#f1f0ea" stroke-width="2.5" fill="none"/>
+<path d="M67.2 46v-13" stroke="#f1f0ea" stroke-width="2.5" fill="none"/>
+<path d="M72.4 46v-19" stroke="#f1f0ea" stroke-width="2.5" fill="none"/>
+<path d="M77.6 46v-15" stroke="#f1f0ea" stroke-width="2.5" fill="none"/>
+<path d="M82.80000000000001 46v-10" stroke="#f1f0ea" stroke-width="2.5" fill="none"/>
+<path d="M88 46v-5" stroke="#f1f0ea" stroke-width="2.5" fill="none"/>
+<path d="M93.2 46v-8" stroke="#f1f0ea" stroke-width="2.5" fill="none"/>
+<path d="M98.4 46v-4" stroke="#f1f0ea" stroke-width="2.5" fill="none"/>
+<path d="M103.60000000000001 46v-2" stroke="#f1f0ea" stroke-width="2.5" fill="none"/>
+<circle cx="71" cy="13.7" r="1" stroke="none" stroke-width="0" fill="#f1f0ea"/>
+</svg>

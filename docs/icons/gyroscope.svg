@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="80" viewBox="0 0 128 80">
+<title>gyroscope</title>
+<rect width="128" height="80" rx="3" fill="#101010"/>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M31 59q2 11 30 12t39-11m-37 9v-8" fill="none" stroke="#a5a5a0" stroke-width="2"/>
+<ellipse cx="64" cy="38" rx="43" ry="23" transform="rotate(-20 64 38)" fill="none" stroke="#f5f5f0" stroke-width="3"/>
+<ellipse cx="64" cy="38" rx="31" ry="19" transform="rotate(38 64 38)" fill="none" stroke="#f5f5f0" stroke-width="2.5"/>
+<ellipse cx="64" cy="38" rx="12" ry="26" transform="rotate(-23 64 38)" fill="none" stroke="#f5f5f0" stroke-width="2"/>
+<path d="m30 59 69-44m-7 0 7 0-3 7" fill="none" stroke="#f5f5f0" stroke-width="2.8"/>
+<circle cx="64" cy="38" r="6" fill="#f5f5f0"/>
+<path d="M32 14q11-9 24-9m-4-3 5 3-4 4m44 55q8-5 13-15m0 6 1-7-7 3" fill="none" stroke="#a5a5a0" stroke-width="1.8"/>
+</g>
+</svg>

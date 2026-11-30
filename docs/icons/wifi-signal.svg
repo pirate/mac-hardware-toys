@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="80" viewBox="0 0 128 80">
+<title>wifi-signal</title>
+<rect width="128" height="80" rx="3" fill="#101010"/>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="m26 45-4-22m71 22 5-23" fill="none" stroke="#f5f5f0" stroke-width="4"/>
+<path d="M17 51 90 41l17 7-72 14Z" fill="#a5a5a0" stroke="#f5f5f0" stroke-width="2"/>
+<path d="m17 51 18 11 72-14v9L36 70 17 60Z" fill="#101010" stroke="#f5f5f0" stroke-width="2.4"/>
+<circle cx="44" cy="63" r="1.8" fill="#f5f5f0"/>
+<circle cx="51" cy="62" r="1.8" fill="#f5f5f0"/>
+<circle cx="58" cy="61" r="1.8" fill="#f5f5f0"/>
+<path d="M38 22q23-22 48-3m-40 10q17-15 32-2m-24 10q8-8 15-1" fill="none" stroke="#f5f5f0" stroke-width="3"/>
+<circle cx="62" cy="39" r="2.4" fill="#f5f5f0"/>
+</g>
+</svg>

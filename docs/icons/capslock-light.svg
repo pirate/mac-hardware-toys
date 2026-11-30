@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="80" viewBox="0 0 128 80">
+<title>capslock-light</title>
+<rect width="128" height="80" rx="3" fill="#101010"/>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="m27 27 53-13 17 29-56 16Z" fill="#f5f5f0" stroke="#f5f5f0" stroke-width="2.8"/>
+<path d="m27 27-3 10 15 29 59-16-1-7-56 16z" fill="#101010" stroke="#f5f5f0" stroke-width="2.6"/>
+<path d="m39 66 2-7" fill="none" stroke="#a5a5a0" stroke-width="1.6"/>
+<path d="m44 39 8-15 16 8-7 2 4 8-10 3-4-8Z" fill="#101010" stroke="none" stroke-width="0"/>
+<path d="m55 48 12-3" fill="none" stroke="#101010" stroke-width="2.5"/>
+<circle cx="76" cy="23" r="3.2" fill="#101010"/>
+<path d="m81 10 1-6m7 9 4-5m-1 11 7-3" fill="none" stroke="#f5f5f0" stroke-width="2.3"/>
+</g>
+</svg>

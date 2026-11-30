@@ -8,3 +8,6 @@ venv/
 *.egg-info/
 build/
 dist/
+
+# macOS Finder's Icon? ignore pattern can also match this asset directory.
+!/docs/icons/

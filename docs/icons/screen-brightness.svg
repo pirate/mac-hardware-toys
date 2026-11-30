@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="80" viewBox="0 0 128 80">
+<title>screen-brightness</title>
+<rect width="128" height="80" rx="3" fill="#101010"/>
+<g stroke-linejoin="round" stroke-linecap="round">
+<rect x="19" y="11" width="89" height="51" rx="4" fill="#101010" stroke="#f5f5f0" stroke-width="3"/>
+<rect x="24" y="16" width="79" height="40" rx="1" fill="#a5a5a0" stroke="none" stroke-width="0"/>
+<path d="M65 16h38v40H65z" fill="#f5f5f0" stroke="none" stroke-width="0"/>
+<circle cx="64" cy="36" r="9" fill="#101010" stroke="#f5f5f0" stroke-width="2"/>
+<path d="M64 27a9 9 0 0 1 0 18z" fill="#f5f5f0" stroke="none" stroke-width="0"/>
+<g transform="rotate(0 64 36)">
+<path d="M64 23v-3" fill="none" stroke="#101010" stroke-width="1.9"/>
+</g>
+<g transform="rotate(45 64 36)">
+<path d="M64 23v-3" fill="none" stroke="#101010" stroke-width="1.9"/>
+</g>
+<g transform="rotate(90 64 36)">
+<path d="M64 23v-3" fill="none" stroke="#101010" stroke-width="1.9"/>
+</g>
+<g transform="rotate(135 64 36)">
+<path d="M64 23v-3" fill="none" stroke="#101010" stroke-width="1.9"/>
+</g>
+<g transform="rotate(180 64 36)">
+<path d="M64 23v-3" fill="none" stroke="#101010" stroke-width="1.9"/>
+</g>
+<g transform="rotate(225 64 36)">
+<path d="M64 23v-3" fill="none" stroke="#101010" stroke-width="1.9"/>
+</g>
+<g transform="rotate(270 64 36)">
+<path d="M64 23v-3" fill="none" stroke="#101010" stroke-width="1.9"/>
+</g>
+<g transform="rotate(315 64 36)">
+<path d="M64 23v-3" fill="none" stroke="#101010" stroke-width="1.9"/>
+</g>
+<path d="m58 62-3 7m16-7 3 7m-26 1h33" fill="none" stroke="#f5f5f0" stroke-width="2.8"/>
+</g>
+</svg>

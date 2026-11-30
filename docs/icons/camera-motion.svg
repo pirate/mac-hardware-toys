@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="80" viewBox="0 0 128 80">
+<title>camera-motion</title>
+<rect width="128" height="80" rx="3" fill="#101010"/>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M15 31V14h22m54 0h22v17m0 18v17H91m-54 0H15V49" fill="none" stroke="#f5f5f0" stroke-width="3.2"/>
+<circle cx="103" cy="22" r="3" fill="#f5f5f0"/>
+<g transform="translate(-20 3)">
+<circle cx="71" cy="24" r="4.7" fill="#101010" stroke="#a5a5a0" stroke-width="1.4"/><path d="m70 30-7 14-12 7m12-7 8 11 7 3M68 34l-8 6-7-1m14-4 9 5 6-2" fill="none" stroke="#a5a5a0" stroke-width="2"/>
+</g>
+<circle cx="76" cy="27" r="5.2" fill="#f5f5f0"/>
+<path d="m74 35-7 10 8 7 5 7m-12-14-9 10-10 2m22-21-6 5-9-2m16-3 8 7 9-4" fill="none" stroke="#f5f5f0" stroke-width="3.9"/>
+<path d="M25 35h16m-10 6h12m-9 6h7" fill="none" stroke="#a5a5a0" stroke-width="1.6"/>
+</g>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="80" viewBox="0 0 128 80">
+<title>speaker</title>
+<rect width="128" height="80" rx="3" fill="#101010"/>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M28 15 65 8l13 5v50l-36 9-14-6Z" fill="#101010" stroke="#f5f5f0" stroke-width="2.7"/>
+<path d="m28 15 14 5 36-7m-36 7v52" fill="none" stroke="#a5a5a0" stroke-width="1.9"/>
+<ellipse cx="60" cy="27" rx="6.6" ry="7.5" transform="rotate(11 60 27)" fill="none" stroke="#f5f5f0" stroke-width="1.8"/>
+<circle cx="60" cy="27" r="2" fill="#f5f5f0"/>
+<ellipse cx="60" cy="49" rx="12.5" ry="14" transform="rotate(11 60 49)" fill="none" stroke="#f5f5f0" stroke-width="2.8"/>
+<ellipse cx="60" cy="49" rx="8.2" ry="9.5" transform="rotate(11 60 49)" fill="none" stroke="#f5f5f0" stroke-width="1.6"/>
+<circle cx="60" cy="49" r="3.3" fill="#f5f5f0"/>
+<path d="M85 30q11 8 0 18m7-25q19 15 0 32m7-40q28 23 0 48" fill="none" stroke="#f5f5f0" stroke-width="2.7"/>
+</g>
+</svg>

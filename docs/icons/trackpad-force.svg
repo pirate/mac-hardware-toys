@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="80" viewBox="0 0 128 80">
+<title>trackpad-force</title>
+<rect width="128" height="80" rx="3" fill="#101010"/>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M24 53q20-4 35 1t27-1l17-5 11 7-30 10q-10 2-23-1l-30-2Z" fill="#101010" stroke="#f5f5f0" stroke-width="2.8"/>
+<path d="m27 60 7 6q17 0 29 3t25-1l25-8" fill="none" stroke="#a5a5a0" stroke-width="1.6"/>
+<path d="M63 9q1-5 6-5t6 6l-1 16 3-4q2-3 5-1l2 2q3-1 5 2l4 9q1 6-4 9l-9 7-15-4-14-15q-2-4 1-6t6 1l6 6Z" fill="#f5f5f0" stroke="#f5f5f0" stroke-width="2.6"/>
+<path d="m70 9-1 14m6 4-2 7m10-8-2 6" fill="none" stroke="#101010" stroke-width="1.8"/>
+<path d="M41 23v18m-5-5 5 6 5-6M57 51l5 4m19-4 5-4" fill="none" stroke="#a5a5a0" stroke-width="2.2"/>
+</g>
+</svg>

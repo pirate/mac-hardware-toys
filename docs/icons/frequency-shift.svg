@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="148" height="80" viewBox="0 0 148 80" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<title>frequency-shift</title>
+<rect width="148" height="80" rx="3" fill="#101010"/>
+<path d="M11 60H61m22 0h56" stroke="#aaa9a3" stroke-width="1.1" fill="none"/>
+<path d="M17 59V28l2 31m9 0V38l2 21m9 0V46l2 13m9 0V50l2 9" stroke="#f1f0ea" stroke-width="1.75" fill="none"/>
+<path d="M89 59V28l2 31m17 0V38l2 21m17 0V46l2 13" stroke="#f1f0ea" stroke-width="1.75" fill="none"/>
+<path d="M16 21v-4h12v4m61 0v-4h19v4" stroke="#aaa9a3" stroke-width="1.25" fill="none"/>
+<path d="M52 39h25m-6-4 6 4-6 4" stroke="#f1f0ea" stroke-width="1.55" fill="none"/>
+<path d="M22 62v3" stroke="#6b6b66" stroke-width="1" fill="none"/>
+<path d="M34 62v3" stroke="#6b6b66" stroke-width="1" fill="none"/>
+<path d="M45 62v3" stroke="#6b6b66" stroke-width="1" fill="none"/>
+<path d="M56 62v3" stroke="#6b6b66" stroke-width="1" fill="none"/>
+<path d="M95 62v3" stroke="#6b6b66" stroke-width="1" fill="none"/>
+<path d="M102 62v3" stroke="#6b6b66" stroke-width="1" fill="none"/>
+<path d="M114 62v3" stroke="#6b6b66" stroke-width="1" fill="none"/>
+<path d="M120 62v3" stroke="#6b6b66" stroke-width="1" fill="none"/>
+<path d="M134 62v3" stroke="#6b6b66" stroke-width="1" fill="none"/>
+</svg>

@@ -1,6 +1,4 @@
 import { drawOutputPreview } from './hardware.js';
-import { hardwareDiagram } from './tool-diagrams.js';
-import { signalDiagram } from './signal-diagrams.js';
 
 const presets = [
   ['Trackpad instrument', 'trackpad-xy', 'autotune', 'speaker'],
@@ -59,6 +57,7 @@ export function initPatch(container, onChange, input) {
   // interactive controls always present the same tools and CLI arguments.
   const stages = [...container.querySelectorAll('.pb-column')].map(column => ({
     label: column.querySelector('legend').textContent.trim().replace(/s$/, ''),
+    art: Object.fromEntries([...column.querySelectorAll('.pb-module')].map(card => [card.dataset.tool,card.querySelector('.pb-art')])),
     axes: Object.fromEntries([...column.querySelectorAll('[data-axes]')].map(card => [card.dataset.tool, card.dataset.axes.split(card.dataset.axes.includes('|') ? '|' : ' ')])),
     tools: Object.fromEntries([...column.querySelectorAll('.pb-module')].map(card => [
       card.dataset.tool, [...card.querySelector('.pb-param').options].map(option => option.value),
@@ -80,7 +79,7 @@ export function initPatch(container, onChange, input) {
   customOption.disabled = true;
   presetSelect.add(customOption);
   const rack = container.querySelector('.pb-rack');
-  const columns = stages.map(({label, tools, axes}, stage) => {
+  const columns = stages.map(({label, tools, axes, art}, stage) => {
     const column = document.createElement('fieldset');
     column.className = 'pb-column';
     const heading = document.createElement('legend');
@@ -95,7 +94,6 @@ export function initPatch(container, onChange, input) {
         <input type="radio" class="pb-radio" name="stage-${stage}" id="${id}" aria-label="Select ${name || 'bypass'} ${label.toLowerCase()}">
         <label class="pb-face" for="${id}">
           <span class="pb-name">${name || 'Bypass'}</span>
-          <span class="pb-art" aria-hidden="true">${hardwareDiagram(name) || signalDiagram(name)}</span>
           <canvas class="pb-screen" aria-hidden="true"></canvas>
           <small class="pb-caption" aria-hidden="true">${signals[name]}</small>
           ${stage === 0 && name === 'trackpad-xy' ? '<span class="pb-contacts" aria-hidden="true"></span>' : ''}</label>
@@ -103,6 +101,8 @@ export function initPatch(container, onChange, input) {
         <select class="pb-param" aria-label="${label} ${name || 'bypass'} arguments"></select>
         ${stage > 0 ? '<button type="button" class="pb-jack pb-in"></button>' : ''}
         ${stage < 2 ? '<button type="button" class="pb-jack pb-out"></button>' : ''}`;
+      // Reuse the first-paint image and its in-flight request when the static rack becomes interactive.
+      card.querySelector('.pb-name').after(art[name]);
       card.dataset.tool = name;
       card.dataset.stage = stage;
       for (const jack of card.querySelectorAll('.pb-jack')) {
