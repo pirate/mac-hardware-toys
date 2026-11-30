@@ -15,7 +15,7 @@ This repo exposes that hardware as small, fast, composable Unix CLIs backed by A
   * 🎤︎︎ [`microphone`](#microphone)
   * 💻 [`lid-angle`](#lid-angle)
   * 💡 [`ambient-light`](#ambient-light)
-  * 👆 `trackpad-xy` (one tone per finger, mixed into mono. Slide right for higher pitch and up for more volume)
+  * 👆 [`trackpad-xy`](#trackpad-xy)
 
 * **transformers:**  (pipe any signal source in, outputs new signal)
 
@@ -92,7 +92,11 @@ microphone | screen-brightness
 
 # play a sine wave tone based on your screen lid-angle
 lid-angle | speaker
+```
 
+<a name="trackpad-xy"></a>
+
+```bash
 # play the trackpad or print each touch’s ID, coordinates, frequency, and volume
 trackpad-xy --low-hz 110 --high-hz 880 | speaker
 trackpad-xy --json
