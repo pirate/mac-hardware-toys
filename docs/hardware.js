@@ -81,7 +81,9 @@ export function drawHardware(canvas,state,patch,time) {
   const level=clamp(r.level??state.level??0), wave=r.wave??state.transformedWave??[];
   const reduced=state.reducedMotion;
   const phase=reduced?0:time;
-  const size=Math.min(w*.325,h*.465),cx=w/2,cy=h*.77;
+  // Leave room for the sensor and output labels above and below the laptop
+  // even when the waveform shares its width or the mobile layout is stacked.
+  const size=Math.min(w*.29,(h-28)*.465),cx=w/2,cy=14+(h-28)*.77;
   const motor=effect==='trackpad-vibration',speaker=effect==='speaker',fan=effect==='fan-speed';
   // Slow the drawn motion enough to read. Actual carrier cycles appear on the pad.
   const vibrato=motor && !reduced ? level*Math.sin(phase*(15+4*Math.log2((r.frequency||200)/100))) : 0;
@@ -164,16 +166,16 @@ export function drawHardware(canvas,state,patch,time) {
     'keyboard-brightness':p(.05,.2),'capslock-light':p(-.802,.289)};
   const src=sourceAnchors[patch.source],dst=anchors[effect]??screen(.68,.58);
   for(const pt of [src,dst])if(pt)dot(c,pt,4,'#fff');
-  if(w>620){
-    function label(name,side,pt) {
-      const tx=side<0?36:w-36,baseline=side<0?h*.38:h*.62;
-      c.font='13px ui-monospace, monospace';c.textAlign=side<0?'left':'right';c.fillStyle='#eee';c.fillText(name,tx,baseline-8);
-      stroke([[tx,baseline],[cx+side*size*1.65,baseline],pt],'#777',.8);
-      if(side>0 && r.readout){c.fillStyle='#aaa';c.font='12px ui-monospace, monospace';c.fillText(r.readout,tx,baseline+17);}
-    }
-    if(src)label(patch.source,-1,src);
-    label(effect,1,dst);
+  c.font='11px ui-monospace, monospace';
+  if(src) {
+    c.textAlign='left'; c.fillStyle='#ddd'; c.fillText(patch.source,10,12);
+    const elbow=10+c.measureText(patch.source).width;
+    stroke([[10,16],[elbow,16],src],'#777',.8);
   }
+  const label=r.readout || effect;
+  c.textAlign='right'; c.fillStyle='#ddd'; c.fillText(label,w-10,h-5);
+  const elbow=w-10-c.measureText(label).width;
+  stroke([[w-10,h-19],[elbow,h-19],dst],'#777',.8);
 }
 
 const waterfallImages = new WeakMap();

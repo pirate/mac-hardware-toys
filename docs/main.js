@@ -7,7 +7,7 @@ const el = id => document.getElementById(id);
 const surface = el('surface');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 let state = {x:.5, y:.5, level:0, frequency:440, active:false, points:[], kind:'Idle'};
-let patch, sound = false, view = 'wave';
+let patch, sound = false;
 const driver = createOutputDriver();
 let haptics = false, played = false, drawNeeded = true;
 let rackSound, rackHaptics;
@@ -36,15 +36,6 @@ function gestureHints() {
   }));
   if (keyHint) container.insertAdjacentHTML('beforeend', '<span class="key-hint"><kbd>A</kbd>–<kbd>K</kbd> Play</span>');
 }
-
-function chooseView(name) {
-  view = name;
-  for (const tab of document.querySelectorAll('[data-view]')) tab.setAttribute('aria-pressed', String(tab.dataset.view === name));
-  el('wave').hidden = name !== 'wave';
-  el('hardware').hidden = name !== 'hardware';
-  drawNeeded = true;
-}
-document.querySelectorAll('[data-view]').forEach(tab => tab.addEventListener('click', () => chooseView(tab.dataset.view)));
 
 const segments = Array.from({length:13}, () => el('meter').appendChild(document.createElement('i')));
 const sensors = new Map();
@@ -140,7 +131,6 @@ async function connectSource(name) {
 el('source-connect').addEventListener('click', () => connectSource(patch.source));
 
 const updatePatch = initPatch(el('patch'), next => {
-  if (patch && next.output !== patch.output) chooseView(['speaker','visualizer'].includes(next.output) ? 'wave' : 'hardware');
   if (patch && next.source !== patch.source) {
     pendingSource = null;
     state = {...state, sensorEnabled:false, micEnabled:false, sensorReading:'', sensorError:''};
@@ -149,6 +139,7 @@ const updatePatch = initPatch(el('patch'), next => {
     driver.stop(); haptics = false;
   }
   patch = next;
+  el('scope-route').textContent = [patch.source, patch.transform, patch.output].filter(Boolean).join(' → ');
   // Establish the new route before a gesture on its output can enable vibration.
   driver.update(state, patch, performance.now()/1000);
   gestureHints();
@@ -221,9 +212,10 @@ function frame(ms) {
     const rendered = {...state, played, outputResponse, patch:patch.index, reducedMotion:reduce.matches};
     const time = reduce.matches ? 0 : ms/1000;
     if (visible.has('surface')) {
-      if (view === 'wave' && patch.output === 'visualizer') drawVisualizer(el('wave'), rendered, patch, time);
-      else if (view === 'wave') drawWave(el('wave'), rendered, time);
-      else drawHardware(el('hardware'),rendered,patch,time);
+      // Both drawings use the same frame so the hardware responds to the signal on screen.
+      drawHardware(el('hardware'), rendered, patch, time);
+      if (patch.output === 'visualizer') drawVisualizer(el('wave'), rendered, patch, time);
+      else drawWave(el('wave'), rendered, time);
     }
     if (visible.has('patch')) updatePatch(rendered,time);
     drawNeeded=false;last=ms;

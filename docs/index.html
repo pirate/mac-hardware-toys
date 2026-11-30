@@ -22,9 +22,9 @@
   </div>
   <div id="notice" role="status" hidden></div>
   <div class="scope">
-    <div class="scope-top"><div class="view-switch" role="group" aria-label="Instrument view"><button aria-pressed="true" data-view="wave"><i class="waveicon"></i>Waveform</button><button aria-pressed="false" data-view="hardware">Hardware preview</button></div><span class="mono live" id="signal-origin">PREVIEW</span></div>
+    <div class="scope-top"><span class="mono" id="scope-route"></span><span class="mono live" id="signal-origin">PREVIEW</span></div>
     <div id="surface" tabindex="0" aria-label="Play the instrument by moving the pointer or using A S D F G H J K" aria-describedby="gestures">
-      <canvas id="wave" aria-hidden="true"></canvas><canvas id="hardware" hidden aria-hidden="true"></canvas>
+      <canvas id="hardware" aria-hidden="true"></canvas><canvas id="wave" aria-hidden="true"></canvas>
     </div>
     <div class="scope-bottom"><div id="gestures"><span>↔ Pitch</span><span>↕ Volume</span><span class="key-hint"><kbd>A</kbd>–<kbd>K</kbd> Play</span></div><div class="reading mono"><span id="freq">— Hz</span><span id="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Signal level"></span></div></div>
   </div>
