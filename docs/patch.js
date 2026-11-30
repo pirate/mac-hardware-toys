@@ -1,3 +1,6 @@
+import { hardwareDiagram } from './tool-diagrams.js';
+import { signalDiagram } from './signal-diagrams.js';
+
 // Options hold complete CLI argument lists so the diagram and copied command agree.
 const stages = [
   {
@@ -48,9 +51,18 @@ const presets = [
   ['Haptic oscillator', 'sine', '', 'trackpad-vibration'],
   ['Caps Lock pulse', 'metronome', '', 'capslock-light'],
 ];
+const signals = {
+  'trackpad-xy': 'Position → tones', microphone: 'Air pressure', accelerometer: 'Acceleration',
+  'ambient-light': 'Light → pitch', gyroscope: 'Rotation → pitch', 'lid-angle': 'Angle → pitch',
+  sine: 'Periodic tone', metronome: 'Beat pulses', autotune: 'Pitch → scale', bandpass: 'Passband',
+  'frequency-shift': 'Pitch ratio', 'volume-shift': 'Amplitude × gain', heartbeat: 'Motion · BPM',
+  mix: 'Two signals → one', speaker: 'Pressure wave', visualizer: 'Frequency spectrum',
+  'trackpad-vibration': 'Haptic bursts', 'keyboard-brightness': 'Light envelope',
+  'screen-brightness': 'Light envelope', 'capslock-light': 'LED on / off', 'fan-speed': 'Fan speed',
+  '': 'Signal through',
+};
 const custom = 'Custom patch';
 const option = (value, label) => new Option(label, value);
-const limit = (v, def = 0.5) => Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : def;
 
 export function initPatch(container, onChange) {
   container.classList.add('pb');
@@ -82,11 +94,15 @@ export function initPatch(container, onChange) {
       const id = `module-${stage}-${i}`;
       card.innerHTML = `
         <input type="radio" class="pb-radio" name="stage-${stage}" id="${id}">
-        <label class="pb-face" for="${id}"><span>${name || 'Bypass'}</span>
-          <canvas class="pb-screen" aria-hidden="true"></canvas></label>
+        <label class="pb-face" for="${id}">
+          <span class="pb-name">${name || 'Bypass'}</span>
+          <span class="pb-art" aria-hidden="true">${hardwareDiagram(name) || signalDiagram(name)}</span>
+          <canvas class="pb-screen" aria-hidden="true"></canvas>
+          <small aria-hidden="true">${signals[name]}</small></label>
         <select class="pb-param" aria-label="${label} ${name || 'bypass'} arguments"></select>
         ${stage > 0 ? '<i class="pb-jack pb-in" aria-hidden="true"></i>' : ''}
         ${stage < 2 ? '<i class="pb-jack pb-out" aria-hidden="true"></i>' : ''}`;
+      card.dataset.tool = name;
       column.append(card);
       const radio = card.querySelector('input');
       const canvas = card.querySelector('canvas');
@@ -180,7 +196,9 @@ export function initPatch(container, onChange) {
     }
     connect();
   }
-  new ResizeObserver(sizeCanvases).observe(rack);
+  const resize = new ResizeObserver(sizeCanvases);
+  resize.observe(rack);
+  for (const {card} of widgets) resize.observe(card);
   loadPreset(0);
   sizeCanvases();
   // Park inactive modules on their first frame. Only the routed modules need
@@ -198,138 +216,86 @@ export function initPatch(container, onChange) {
   return update;
 }
 
-function drawModule({ctx: c, canvas, width: w, height: h, name: kind, args}, state, time) {
-  if (!c || !w || !h || !canvas.width) return;
-  const x = limit(state.x), y = limit(state.y), level = limit(state.level, .22);
-  const t = state.reducedMotion ? 0 : time;
+function drawModule(panel, state, time) {
+  const {ctx, name, args, width, height} = panel;
+  if (!ctx || !width || !height) return;
+  const phase = state.reducedMotion ? 0 : time * 2;
+  const isSource = panel.radio.name === 'stage-0';
+  const tone = isSource ? state.sourceTones?.[0] : null;
+  const pitch = tone?.hz ?? state.frequency;
+  const cycles = state.active && pitch > 0 ? Math.min(10, Math.max(1, 2.5 + Math.log2(pitch/220))) : 3.4;
+  const amplitude = state.active ? Math.min(1, Math.sqrt(tone?.level ?? state.level)) : 0.78;
+  const sine = (u, c=cycles) => Math.sin(Math.PI * 2 * u * c - phase);
+  const beat = u => Math.exp(-((u*3+phase*.10)%1)*14);
+  const envelope = u => .23 + .66 * Math.sin(u*4.8 + phase*.35)**2;
+  const sensor = isSource && state.sensorEnabled && Number.isFinite(state.sensorSample);
+  ctx.clearRect(0, 0, width, height);
+  ctx.save();
+  ctx.scale(width/120, height/36);
+  ctx.lineWidth=.6;ctx.strokeStyle='#454545';ctx.beginPath();
+  ctx.moveTo(0,18);ctx.lineTo(120,18);
+  for (let x=0;x<120;x+=12){ctx.moveTo(x,16);ctx.lineTo(x,20)}
+  ctx.stroke();
 
-  c.clearRect(0, 0, w, h);
-  // Draw in a fixed-height workspace; scale horizontal position to the panel.
-  c.save();
-  c.scale(w / 240, h / 78);
-  c.lineWidth = 1;
-  function line(points, color = '#e8e8e8', width = 1) {
-    c.strokeStyle = color; c.lineWidth = width; c.beginPath();
-    points.forEach(([a,b], i) => i ? c.lineTo(a,b) : c.moveTo(a,b));
-    c.stroke();
+  function trace(sample, color='#f5f5f2', weight=1.55) {
+    ctx.strokeStyle=color;ctx.lineWidth=weight;ctx.beginPath();
+    for (let i=0;i<=160;i++) {
+      const u=i/160, x=u*120, y=18-15*Math.max(-1,Math.min(1,sample(u)));
+      if (i) ctx.lineTo(x,y); else ctx.moveTo(x,y);
+    }
+    ctx.stroke();
   }
-  function ring(cx, cy, rx, ry, color = '#ededed', weight = 1, start = 0, end = Math.PI * 2) {
-    c.strokeStyle = color; c.lineWidth = weight; c.beginPath(); c.ellipse(cx,cy,rx,ry,0,start,end); c.stroke();
-  }
-  function dot(cx, cy, r = 2) {
-    c.fillStyle = '#fff'; c.beginPath(); c.arc(cx,cy,r,0,Math.PI*2); c.fill();
-  }
-  // Scope traces share the same frequency and envelope as the interactive wave.
-  function scope(a, b, base, amplitude, fn) {
-    const points = [];
-    for (let j = 0; j <= 96; j++) points.push([a + (b-a)*j/96, base + amplitude*fn(j/96)]);
-    line(points);
-  }
-  function knobs() {
-    for (let i=0; i<2; i++) {
-      const cx = 183 + i*34, cy = 37;
-      for (let j=0; j<11; j++) {
-        const theta = 2.30 + j*.486;
-        line([[cx+12*Math.cos(theta), cy+12*Math.sin(theta)], [cx+15*Math.cos(theta), cy+15*Math.sin(theta)]], '#888');
-      }
-      ring(cx,cy,9,9);
-      const theta = 2.3 + (i ? level : x)*4.86;
-      line([[cx,cy],[cx+7*Math.cos(theta),cy+7*Math.sin(theta)]], '#fff', 1.6);
-    }
-  }
-  const phase = t*2.1;
-  const freq = Math.min(8,Math.max(1,Math.log2(Math.max(1, state.frequency || 220)/55)+2));
-  if (kind === 'trackpad-xy') {
-    const px = 22 + x*125, py = 60-y*44;
-    c.strokeStyle='#aaa'; c.strokeRect(12,8,145,62);
-    for(let i=1; i<8; i++) line([[12+i*18,9],[12+i*18,69]], '#333');
-    for(let i=1; i<4; i++) line([[13,8+i*15],[156,8+i*15]], '#333');
-    line([[px,9],[px,69]], '#8a8a8a'); line([[13,py],[156,py]], '#8a8a8a');
-    ring(px,py,7,7); dot(px,py);
-    for(const pt of state.points || []) ring(22+limit(pt.x)*125,60-limit(pt.y)*44,4,4);
-    knobs();
-  } else if (kind === 'speaker' || kind === 'trackpad-vibration') {
-    const cy=40;
-    if(kind==='speaker'){
-      line([[39,31],[53,31],[71,15],[71,64],[53,49],[39,49],[39,31]], '#f2f2f2',1.7);
-      line([[48,31],[48,49]],'#777');
-    } else {
-      line([[19,48],[44,27],[74,34],[50,54],[19,48]], '#ededed',1.6);
-      line([[19,52],[50,58],[73,39]], '#777');
-    }
-    for(let i=0;i<5;i++) {
-      const radius=16+i*10+2*Math.sin(phase);
-      ring(70,cy,radius,radius*.85, i%2 ? '#888' : '#eee',1.1,-.93,.93);
-    }
-    for(let i=0;i<12;i++){
-      const bh=5+i*2.4; c.fillStyle=i<4+level*8?'#e4e4e4':'#444';
-      c.fillRect(147+i*6,55-bh,3,bh);
-    }
-  } else if(kind==='autotune' || kind==='frequency-shift' || kind==='bandpass' || kind==='volume-shift' || kind==='mix'){
-    c.strokeStyle='#777'; c.strokeRect(9,9,145,60);
-    for(let i=1;i<8;i++) line([[9+i*18,10],[9+i*18,69]],'#333');
-    for(let i=1;i<4;i++) line([[9,9+i*15],[154,9+i*15]],'#333');
-    const amp=9+10*level;
-    const wave = u=>Math.sin(phase+u*freq*2.3)*.7+Math.sin(phase*.7+u*freq*4.8)*.3;
-    if(kind==='autotune') {
-      const steps = args.value.includes('chromatic') ? 7 : args.value.includes('pentatonic') ? 3 : 5;
-      const points=[]; let last;
-      for(let i=0;i<=72;i++){
-        const u=i/72, a=19+102*u, value=39+amp*Math.round(wave(u)*steps)/steps;
-        if(i) points.push([a,last]);
-        points.push([a,value]); last=value;
-      }
-      line(points,'#f5f5f5',1.55); dot(121,last,2.3);
-    } else if(kind==='bandpass'){
-      scope(14,149,55,34,u=>-Math.exp(-Math.pow((u-.53)*4,4)));
-    } else {
-      scope(14,149,39,amp,wave);
-      if(kind==='mix') scope(14,149,42,5,u=>Math.sin(u*42-phase));
-    }
-    knobs();
-  } else if(kind==='fan-speed'){
-    const spin=phase*(.7+level),cx=78,cy=39;
-    for(let i=0;i<7;i++){
-      c.save(); c.translate(cx,cy); c.rotate(spin+i*Math.PI*2/7);
-      c.beginPath(); c.moveTo(5,1); c.bezierCurveTo(15,-18,29,-15,29,-6); c.bezierCurveTo(24,6,16,7,5,3); c.strokeStyle='#ddd'; c.stroke(); c.restore();
-    }
-    ring(cx,cy,32,32,'#555'); ring(cx,cy,5,5); knobs();
-  } else if(kind==='keyboard-brightness' || kind==='capslock-light' || kind==='screen-brightness'){
-    if(kind==='screen-brightness'){
-      c.strokeStyle='#ddd'; c.strokeRect(29,13,108,46); line([[68,65],[99,65]]);
-      for(let i=0;i<11;i++) line([[36+i*9,53],[36+i*9,20]],i/11<level?'#ddd':'#333',3);
-    } else {
-      for(let row=0;row<3;row++) for(let col=0;col<8;col++){
-        c.fillStyle=(kind==='capslock-light' ? row===1&&col===0 : (row+col)%4<level*4)?'#eee':'#242424';
-        c.fillRect(10+15*col+row*3,16+row*14,12,10);
-        c.strokeStyle='#777'; c.strokeRect(10+15*col+row*3,16+row*14,12,10);
-      }
-    }
-    knobs();
-  } else if(kind==='gyroscope' || kind==='lid-angle') {
-    if(kind==='gyroscope'){
-      for(let i=0;i<3;i++){
-        c.save(); c.translate(83,39); c.rotate(i*Math.PI/3+phase*.25);
-        ring(0,0,37,8+4*x,'#ddd'); c.restore();
-      }
-    } else {
-      const angle=.45+y*1.8;
-      line([[38,59],[88,63],[133,48],[85,45],[38,59]],'#ddd');
-      line([[38,58],[38-35*Math.cos(angle),58-35*Math.sin(angle)],[85-35*Math.cos(angle),45-35*Math.sin(angle)],[85,45]],'#ddd');
-    }
-    knobs();
+  if (sensor) {
+    // Keep real motion/light history separate from the illustrative waveform.
+    panel.history ??= [];
+    panel.history.push(state.sensorSample);
+    if (panel.history.length > 100) panel.history.shift();
+    trace(u => panel.history[Math.round(u*(panel.history.length-1))], '#f5f5f2');
+  } else if (name==='microphone' && state.micEnabled && state.micWave?.length) {
+    const wave=state.micWave;
+    trace(u => (wave[Math.floor(u*(wave.length-1))]-128)/128);
   } else {
-    for(let i=0;i<11;i++) line([[8+i*21,16],[8+i*21,62]],'#282828');
-    line([[8,40],[230,40]],'#505050');
-    const envelope=u=>Math.sin(Math.PI*u)**.5;
-    scope(8,231,40,19+10*level,u=>{
-      if(kind==='') return 0;
-      const pulse=(u*4+t*.9)%1;
-      if(kind==='heartbeat') return -Math.exp(-((pulse-.5)**2)*1000)+.46*Math.exp(-((pulse-.58)**2)*700);
-      if(kind==='metronome') return pulse<.065 ? -.9 : 0;
-      if(kind==='ambient-light') return -.4+.45*Math.sin(u*3+phase);
-      return envelope(u)*(Math.sin(u*freq*4.8+phase)*.74+((kind==='sine')?0:.26*Math.sin(u*102-phase)));
-    });
+    panel.history = null;
+    switch (name) {
+      case 'microphone':
+        trace(u => (sine(u,8)*.55+sine(u,19)*.29+sine(u,35)*.16)*envelope(u)); break;
+      case 'accelerometer':
+        trace(u => .9*Math.sin(48*u-phase)*Math.exp(-((u-.56)**2)/.024)+.05*sine(u,13)); break;
+      case 'heartbeat':
+        trace(u => {const v=(u*2+.08*phase)%1; return .87*Math.sin((v-.3)*33)*Math.exp(-((v-.35)**2)/.010)+.06*sine(u,9)}); break;
+      case 'metronome':trace(u=>beat(u)*sine(u,36)); break;
+      case 'ambient-light': case 'lid-angle': case 'gyroscope':
+        trace(u=>Math.sin(u*(10+u*25)-phase)*(.25+.65*u)); break;
+      case 'bandpass':
+        trace(u=>(.55*sine(u,4)+.42*sine(u,24)),'#777',1); trace(u=>.64*sine(u,4)); break;
+      case 'mix':
+        trace(u=>.45*sine(u,3),'#888',.85); trace(u=>.48*sine(u,3)+.45*sine(u,7)); break;
+      case 'frequency-shift':case 'volume-shift':
+        trace(u=>.4*sine(u),'#888',1);
+        trace(u=>name==='frequency-shift' ? .7*sine(u,cycles*Number(args.value)) : Math.min(.98,.4*Number(args.value))*sine(u));break;
+      case 'autotune':
+        trace(u=>.82*Math.sin(6*u+phase*.2),'#888',1);
+        trace(u=>Math.round(3*Math.sin(6*u+phase*.2))*.27);break;
+      case 'capslock-light':trace(u=>envelope(u)>.54 ? .75 : -.75);break;
+      case 'keyboard-brightness':case 'screen-brightness':case 'fan-speed':
+        trace(u=>name==='fan-speed' ? .5*Math.tanh(5*Math.sin(u*8-phase)) : 1.5*envelope(u)-.7);break;
+      case 'trackpad-vibration':trace(u=>sine(u,14)*envelope(u));break;
+      case 'visualizer':
+        ctx.fillStyle='#eee';
+        for(let i=0;i<20;i++){const bar=2+25*(.38+.62*Math.sin(i*.88+phase)**2)*Math.exp(-(((i-6)/6)**2));ctx.fillRect(6*i,34-bar,3.6,bar)}
+        break;
+      case 'trackpad-xy':
+        if (state.sourceTones?.length) {
+          // Show the mono sum of the actual contacts across a five-millisecond window.
+          const tones = state.sourceTones;
+          const gain = Math.max(1, tones.reduce((sum, t) => sum + t.level, 0));
+          trace(u => tones.reduce((sum, t) => sum + t.level*sine(u, .005*t.hz), 0)/gain);
+          break;
+        }
+        trace(u => .6*sine(u, 3)+.23*sine(u, 4.5)); break;
+      default:
+        trace(u=>sine(u)*(state.active ? amplitude : .75));
+    }
   }
-  c.restore();
+  ctx.restore();
 }

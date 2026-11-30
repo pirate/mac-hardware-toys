@@ -58,6 +58,22 @@ export function drawHardware(canvas, state, patch, time) {
       c.strokeStyle=`rgba(245,245,245,${.22+level*.5})`;c.stroke();
     }
   }
+  // Pin the leader to the relevant physical part even when the lid moves.
+  const sourceAnchors = {
+    'trackpad-xy': p(0,-.35), microphone: p(-.89,.38), 'lid-angle': p(.8,.62),
+    'ambient-light': screen(0,.94), accelerometer: p(-.36,.37), gyroscope: p(-.36,.37),
+  };
+  const outputAnchors = {
+    'trackpad-vibration': p(0,-.35), 'fan-speed': p(.62,.37),
+    speaker: p(.93,.22), 'keyboard-brightness': p(.05,.2), 'capslock-light': p(-.83,.24),
+  };
+  const sourceAnchor = sourceAnchors[patch.source];
+  const outputAnchor = outputAnchors[effect] ?? screen(.68,.58);
+  for (const point of [sourceAnchor, outputAnchor]) {
+    if (!point) continue;
+    c.beginPath(); c.arc(...point,4+level*2,0,Math.PI*2);
+    c.strokeStyle='#fff'; c.lineWidth=1.4; c.stroke();
+  }
   if(w>620){
     const label=(name,side,pt)=>{
       const tx=side<0?36:w-36,levelY=side<0?h*.38:h*.62;
@@ -65,6 +81,7 @@ export function drawHardware(canvas, state, patch, time) {
       line([[tx,levelY],[cx+side*size*1.65,levelY],pt],'#777',.8);
       c.beginPath();c.arc(...pt,2.2,0,Math.PI*2);c.fill();
     };
-    label(patch.source,-1,p(-.3,-.44));label(patch.output,1,screen(.85,.58));
+    if (sourceAnchor) label(patch.source,-1,sourceAnchor);
+    label(patch.output,1,outputAnchor);
   }
 }

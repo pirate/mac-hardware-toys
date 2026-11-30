@@ -1,3 +1,5 @@
+import { sensorAvailable, cameraLight, connectSensor, sensorPoint, sensorErrorMessage } from './sensors.js';
+
 // The browser supplies positions in the interaction surface. Keep contacts by ID
 // so moving or releasing one finger never retunes the other fingers in a chord.
 const clamp = (x, min = 0, max = 1) => Math.min(max, Math.max(min, x));
@@ -26,7 +28,7 @@ function patchOptions(command) {
   const root = String(flag('--root', 'C'));
   return {
     low: +flag('--low-hz', 500), high: +flag('--high-hz', 5000),
-    sine: arg('sine', 440), bpm: arg('metronome', 120),
+    axis: flag('--axis', null), sine: arg('sine', 440), bpm: arg('metronome', 120),
     shift: arg('frequency-shift', 1.5), gain: arg('volume-shift', 2),
     lowCut: arg('bandpass', 100), highCut: arg('bandpass', 2000, 2),
     mixSine: Number(command.match(/<\(sine\s+([\d.]+)/)?.[1] ?? 0),
@@ -123,6 +125,7 @@ export function initInput(surface, onChange) {
   let frame = 0, alive = true;
   let audio, master, mic, micRequest = 0, soundRequest = 0, sound = false;
   let started = performance.now(), transient;
+  let sensorRequest, reading = null, sensorError = '', preferCamera = false;
 
   function wake() {
     if (!frame && alive && !document.hidden) frame = requestAnimationFrame(tick);
@@ -262,21 +265,26 @@ export function initInput(surface, onChange) {
       else transient = null;
     }
     if (patch.source === 'microphone' && mic) points.splice(0, points.length, readMic());
+    const measurement = reading && sensorPoint(reading, options.axis);
+    if (measurement) points.splice(0, points.length, measurement);
     const generated = ['sine', 'metronome'].includes(patch.source);
     if (!points.length && generated) {
       points.push({ id: 'generated', x, y: patch.source === 'sine' ? 0.45 : beat, kind: patch.source === 'sine' ? 'Sine' : 'Beat' });
     }
+    const sourceTones = [];
     const tones = points.map(p => {
       let hz = p.hz ?? options.low + p.x * (options.high - options.low);
       let level = p.level ?? p.y * 0.7;
       if (patch.source === 'sine') { hz = p.hz ?? options.sine; level = 0.45; }
-      if (patch.source === 'accelerometer') {
+      if (p.id !== 'sensor' && patch.source === 'accelerometer') {
         level = clamp(0.12 + (p.speed ?? 0) + level * 0.45);
         hz = 60 + 550 * level;
       }
-      if (patch.source === 'gyroscope') hz = options.low + (1 - p.x) * (options.high - options.low);
+      if (p.id !== 'sensor' && patch.source === 'gyroscope') hz = options.low + (1 - p.x) * (options.high - options.low);
       if (patch.source === 'lid-angle' || patch.source === 'ambient-light') hz = options.low + p.y * (options.high - options.low);
-      if (patch.source === 'metronome' || patch.transform === 'metronome') { hz = 1200; level = beat; }
+      if (patch.source === 'metronome') { hz = 1200; level = beat; }
+      sourceTones.push({ hz, level: clamp(level * (p.weight ?? 1)) });
+      if (patch.transform === 'metronome') { hz = 1200; level = beat; }
       if (patch.transform === 'autotune') hz = snap(hz, options);
       if (patch.transform === 'frequency-shift') hz *= options.shift;
       if (patch.transform === 'volume-shift') level *= options.gain;
@@ -298,11 +306,18 @@ export function initInput(surface, onChange) {
       frequency = clamp(frequency, 100, 4000);
     }
     const last = points.at(-1);
-    onChange({ x: last?.x ?? x, y: last?.y ?? y, frequency, level, active: !!last,
+    onChange({ micWave: mic?.wave ?? null, sourceTones, sensorSample: measurement?.sample ?? null,
+               sensorReading: measurement?.label ?? '', sensorEnabled: Boolean(measurement), sensorError,
+               x: last?.x ?? x, y: last?.y ?? y, frequency, level, active: !!last,
                points: points.map(({ x, y }) => ({ x, y })), kind: last?.kind ?? 'Idle',
                micEnabled: mic?.stream.getAudioTracks().some(track => track.readyState === 'live') ?? false, patch: patch.index });
     play(tones);
     if (points.length || mic || generated) wake();
+  }
+
+  function stopSensor() {
+    sensorRequest?.abort(); sensorRequest = undefined;
+    reading = null; sensorError = ''; wake();
   }
 
   function stopMic() {
@@ -318,11 +333,44 @@ export function initInput(surface, onChange) {
     wake();
   }
   on(window, 'blur', clear);
+  on(window, 'pagehide', () => { stopSensor(); stopMic(); clear(); });
   on(document, 'visibilitychange', () => {
     if (document.hidden) { clear(); if (frame) cancelAnimationFrame(frame); frame = 0; }
     else wake();
   });
   const api = {
+    sensorAvailable,
+    sensorLabel(source) {
+      return cameraLight(source, preferCamera) ? 'Use camera light' : source === 'ambient-light' ? 'Use light sensor' : 'Use motion sensor';
+    },
+    async setSensor(enabled) {
+      stopSensor();
+      if (!enabled) return false;
+      const source = patch.source;
+      const camera = cameraLight(source, preferCamera);
+      const request = new AbortController();
+      sensorRequest = request;
+      const fail = error => {
+        if (request.signal.aborted) return;
+        stopSensor();
+        sensorError = sensorErrorMessage(error, source, camera);
+        // Changing to the camera requires a second click with an explicit
+        // camera label, even when the physical light sensor fails to open.
+        if (source === 'ambient-light' && !camera) preferCamera = true;
+        wake();
+      };
+      try {
+        await connectSensor(source, camera, request.signal, value => {
+          if (!sensorPoint(value, options.axis)) return false;
+          reading = value; wake(); return true;
+        }, fail);
+      } catch (error) {
+        if (request.signal.aborted) return false;
+        fail(error);
+        throw new Error(sensorError);
+      }
+      return !request.signal.aborted && Boolean(reading);
+    },
     async setSound(enabled) {
       const request = ++soundRequest;
       if (enabled) await audioContext().resume();
@@ -356,6 +404,7 @@ export function initInput(surface, onChange) {
     },
     setPatch(next) {
       if (next.source !== 'microphone') stopMic();
+      if (next.source !== patch.source) stopSensor();
       patch = { ...patch, ...next };
       options = patchOptions(patch.command);
       started = performance.now();
@@ -363,7 +412,7 @@ export function initInput(surface, onChange) {
     },
     destroy() {
       alive = false; soundRequest++; listeners.abort();
-      stopMic(); clear(); cancelAnimationFrame(frame); audio?.close();
+      stopSensor(); stopMic(); clear(); cancelAnimationFrame(frame); audio?.close();
     }
   };
   wake();
