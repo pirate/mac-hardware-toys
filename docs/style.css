@@ -32,3 +32,10 @@
 .intro{max-width:76ch;margin:0 0 12px;color:#ccc;font-size:15px;line-height:1.5}
 .install-commands{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}
 .install-command code{font:inherit}
+
+.control.sound{min-height:44px;padding:9px 18px;font-weight:700;font-size:14px}
+#sound-prompt{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:flex;align-items:stretch;background:var(--ink);color:#101010;border:2px solid var(--bg);outline:1px solid var(--ink)}
+#sound-prompt button{min-height:44px;border:0;display:flex;align-items:center;justify-content:center;gap:9px;white-space:nowrap}
+#enable-sound{padding:8px 14px;font:700 14px var(--mono)}
+#sound-prompt #dismiss-sound{width:36px;border-left:1px solid #bbb;font-size:19px}
+#sound-prompt button:hover,#sound-prompt button:focus-visible{background:#d6d6d2}

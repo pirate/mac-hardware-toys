@@ -11,6 +11,8 @@ let patch, sound = false;
 const driver = createOutputDriver();
 let haptics = false, played = false, drawNeeded = true;
 let rackSound, rackHaptics;
+let mutedClicks = 0, soundPromptDone = false;
+const soundPrompt = el('sound-prompt');
 const hardwareSources = new Set(['microphone', 'accelerometer', 'gyroscope', 'ambient-light', 'lid-angle']);
 const hints = {
   'trackpad-xy': ['↔ Pitch', '↕ Volume'],
@@ -52,6 +54,7 @@ function showNotice(text = '') {
 function audioControls() {
   const speaker = patch.output === 'speaker';
   el('sound').hidden = !speaker;
+  soundPrompt.hidden = !speaker || sound || soundPromptDone || mutedClicks < 2;
   el('haptics').hidden = patch.output !== 'trackpad-vibration' || !driver.hapticsAvailable;
   for (const button of [el('sound'), rackSound].filter(Boolean)) {
     const enabled = speaker && sound;
@@ -66,6 +69,8 @@ function audioControls() {
 async function toggleSound() {
   try {
     sound = await input.setSound(!sound);
+    // Once the visitor has tried audio, a later mute is an intentional choice.
+    if (sound) soundPromptDone = true;
     showNotice();
   } catch { showNotice('Audio could not start.'); }
   audioControls();
@@ -75,6 +80,29 @@ function toggleHaptics() {
   audioControls();
 }
 el('sound').addEventListener('click', toggleSound);
+el('enable-sound').addEventListener('click', async () => {
+  await toggleSound();
+  if (sound) surface.focus({preventScroll:true});
+});
+el('dismiss-sound').addEventListener('click', () => {
+  soundPromptDone = true;
+  audioControls();
+  surface.focus({preventScroll:true});
+});
+function countMutedInteraction(event) {
+  if (soundPromptDone || mutedClicks >= 2 || patch.output !== 'speaker' || !event.isTrusted ||
+      event.target.closest('#sound, #sound-prompt') || rackSound?.contains(event.target)) return;
+  mutedClicks++;
+  if (mutedClicks === 2) audioControls();
+}
+// Mobile browsers can omit click events for taps on ordinary page content.
+// Count the physical release once, independently of clicks forwarded by labels.
+document.addEventListener('pointerup', event => {
+  if (event.isPrimary && event.button === 0) countMutedInteraction(event);
+});
+document.addEventListener('click', event => {
+  if (event.detail === 0 && event.target.closest('button, a')) countMutedInteraction(event);
+});
 el('haptics').addEventListener('click', toggleHaptics);
 function sensorControls() {
   for (const [name, control] of sensors) {

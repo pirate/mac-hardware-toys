@@ -29,6 +29,10 @@
     <div class="scope-top"><span class="mono" id="scope-route"></span><span class="mono live" id="signal-origin">PREVIEW</span></div>
     <div id="surface" tabindex="0" aria-label="Play the instrument by moving the pointer or using A S D F G H J K" aria-describedby="gestures">
       <canvas id="hardware" aria-hidden="true"></canvas><canvas id="wave" aria-hidden="true"></canvas>
+      <div id="sound-prompt" hidden>
+        <button type="button" id="enable-sound"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q5 4 0 8m3-11q8 7 0 14"/></svg>Enable sound</button>
+        <button type="button" id="dismiss-sound" aria-label="Dismiss sound prompt">×</button>
+      </div>
     </div>
     <div class="scope-bottom"><div class="source-controls"><button id="source-connect" class="control" hidden aria-pressed="false">Use microphone</button><div id="gestures"><span>↔ Pitch</span><span>↕ Volume</span><span class="key-hint"><kbd>A</kbd>–<kbd>K</kbd> Play</span></div></div><div class="reading mono"><span id="freq">— Hz</span><span id="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Signal level"></span></div></div>
   </div>
