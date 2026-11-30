@@ -197,15 +197,19 @@ for (const card of el('patch').querySelector('.pb-column').querySelectorAll('.pb
 }
 sensorControls();
 
-let copyTimer;
-el('install').addEventListener('click', async () => {
-  try {
-    await navigator.clipboard.writeText('uv tool install mac-hardware-toys');
-    el('install').querySelector('.copy-icon').textContent = '✓';
-    clearTimeout(copyTimer);
-    copyTimer = setTimeout(()=>{el('install').querySelector('.copy-icon').textContent='⧉'},1400);
-  } catch { window.prompt('Copy install command', 'uv tool install mac-hardware-toys'); }
-});
+for (const button of document.querySelectorAll('.install-command')) {
+  const command = button.querySelector('code').textContent;
+  const icon = button.querySelector('.copy-icon');
+  let copyTimer;
+  button.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(command);
+      icon.textContent = '✓';
+      clearTimeout(copyTimer);
+      copyTimer = setTimeout(() => { icon.textContent = '⧉'; }, 1400);
+    } catch { window.prompt('Copy install command', command); }
+  });
+}
 
 // Scrolling and background tabs shouldn't pay for canvases that are out of view.
 const visible = new Set();

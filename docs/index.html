@@ -19,6 +19,11 @@
     <button class="control" id="haptics" hidden aria-pressed="false">Vibration off</button>
     <button class="control sound" id="sound" aria-pressed="false"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="muted" d="m16 9 6 6m0-6-6 6"/><path class="playing" d="M16 8q5 4 0 8m3-11q8 7 0 14"/></svg><span>Sound off</span></button></div>
   </div>
+  <p class="intro">These command-line tools let you pipe signals between the sensors, speakers, and lights on your Apple silicon MacBook. Try a patch below, then install the toolkit with either command to run it in your terminal.</p>
+  <div class="install-commands">
+    <button type="button" class="install-command" title="Copy install command" aria-label="Copy uv tool install mac-hardware-toys"><span class="prompt" aria-hidden="true">$</span> <code>uv tool install mac-hardware-toys</code> <span class="copy-icon" aria-hidden="true">⧉</span></button>
+    <button type="button" class="install-command" title="Copy install command" aria-label="Copy pip install mac-hardware-toys"><span class="prompt" aria-hidden="true">$</span> <code>pip install mac-hardware-toys</code> <span class="copy-icon" aria-hidden="true">⧉</span></button>
+  </div>
   <div id="notice" role="status" hidden></div>
   <div class="scope">
     <div class="scope-top"><span class="mono" id="scope-route"></span><span class="mono live" id="signal-origin">PREVIEW</span></div>
@@ -128,6 +133,6 @@
   </fieldset>
 </div></div></section>
 </main>
-<footer><div class="wrap foot"><span class="identity"><img src="./mark.svg" width="26" height="26" alt=""> mac-hardware-toys</span><button id="install" title="Copy install command" aria-label="Copy uv tool install mac-hardware-toys"><span class="prompt">$</span> uv tool install mac-hardware-toys <span class="copy-icon" aria-hidden="true">⧉</span></button><a href="https://github.com/pirate/mac-hardware-toys#readme">README ↗</a></div></footer>
+<footer><div class="wrap foot"><span class="identity"><img src="./mark.svg" width="26" height="26" alt=""> mac-hardware-toys</span><button type="button" class="install-command" title="Copy install command" aria-label="Copy uv tool install mac-hardware-toys"><span class="prompt" aria-hidden="true">$</span> <code>uv tool install mac-hardware-toys</code> <span class="copy-icon" aria-hidden="true">⧉</span></button><a href="https://github.com/pirate/mac-hardware-toys#readme">README ↗</a></div></footer>
 <script type="module" src="./main.js"></script>
 </body></html>
