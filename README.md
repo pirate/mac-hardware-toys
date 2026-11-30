@@ -27,6 +27,7 @@ This repo exposes that hardware as small, fast, composable Unix CLIs backed by A
   * 📊 [`visualizer`](#visualizer) (live TUI that shows frequency bins, histogram, and more)
   * 🔈 [`speaker`](#speaker)
   * 📳 [`trackpad-vibration`](#trackpad-vibration) (Force Touch trackpad)
+  * 🟢 `capslock-light` (built-in Caps Lock LED)
   * ⌨️ [`keyboard-brightness`](#keyboard-brightness) ( only on `M*` Mac laptops)
   * 🔆 [`screen-brightness`](#screen-brightness) ( only on `M*` Mac laptops)
   * 𖣘 [`fan-speed`](#fan-speed) ( only on `M*` Mac laptops)
@@ -97,6 +98,10 @@ lid-angle | speaker
 
 # flash the keyboard according to your heartbeat (keep your wrists on palm rests)
 accelerometer | metronome | keyboard-brightness
+
+# blink the Caps Lock LED on each beat, or pulse it directly
+metronome 120 | capslock-light
+capslock-light --pulse 3 --on-time=0.2 --off-time=0.2
 
 # see more detail about any given signal by piping it into visualizer
 microphone | visualizer

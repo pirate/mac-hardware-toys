@@ -14,6 +14,7 @@ dependencies = [
 "accelerometer" = "accelerometer:main"
 "ambient-light" = "ambient_light:main"
 "bandpass" = "bandpass:main"
+"capslock-light" = "capslock_light:main"
 "fan-speed" = "fan_speed:main"
 "frequency-shift" = "frequency_shift:main"
 "gyroscope" = "gyroscope:main"
@@ -36,6 +37,7 @@ py-modules = [
     "accelerometer",
     "ambient_light",
     "bandpass",
+    "capslock_light",
     "fan_speed",
     "frequency_shift",
     "gyroscope",

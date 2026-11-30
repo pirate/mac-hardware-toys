@@ -85,18 +85,18 @@ class CommandTests(unittest.TestCase):
 
     def test_windows_do_not_depend_on_fragmented_reads(self):
         samples = [0, 0.25, -0.25, 1, -1, 0.5, 0]
-        normal = list(command.signal_frames(self.reader(samples), 50))
-        fragmented = list(command.signal_frames(self.reader(samples, fragmented=True), 50))
+        normal = list(self.reader(samples).iter_rms(50))
+        fragmented = list(self.reader(samples, fragmented=True).iter_rms(50))
         self.assertEqual(normal, fragmented)
 
     def test_nonfinite_samples_are_silent(self):
-        frames = list(command.signal_frames(self.reader([np.nan, np.inf, -np.inf, 0]), 50))
+        frames = list(self.reader([np.nan, np.inf, -np.inf, 0]).iter_rms(50))
         self.assertEqual(frames, [(0, 0.02), (0, 0.02)])
 
     def test_truncated_sample_rejected(self):
         reader = FloatSignalReader(io.BytesIO(b"\x00\x00\x00"), 100, bytearray())
         with self.assertRaisesRegex(ValueError, "truncated"):
-            list(command.signal_frames(reader, 50))
+            list(reader.iter_rms(50))
 
     def test_low_rate_input_uses_bounded_bursts(self):
         result, duration, events, _, _, _ = self.run_command([], self.reader([0.5], rate=2))

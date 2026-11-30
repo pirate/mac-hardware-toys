@@ -56,25 +56,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return args
 
 
-def signal_frames(reader, send_hz: float):
-    """Yield (RMS, seconds) windows independent of pipe read boundaries."""
-    import numpy as np
-
-    size = max(1, int(round(reader.sample_rate / send_hz)))
-    pending = np.empty(0, dtype=np.float32)
-    for chunk in reader.iter_chunks(chunk_bytes=size * 4):
-        pending = np.concatenate((pending, chunk))
-        while pending.size >= size:
-            frame, pending = pending[:size], pending[size:]
-            clean = np.where(np.isfinite(frame), frame, 0).astype(np.float64)
-            yield float(np.sqrt(np.mean(clean * clean))), size / reader.sample_rate
-    if pending.size:
-        clean = np.where(np.isfinite(pending), pending, 0).astype(np.float64)
-        yield float(np.sqrt(np.mean(clean * clean))), pending.size / reader.sample_rate
-    if reader.carry:
-        raise ValueError("truncated float32 sample at end of input")
-
-
 def play_for(controller, args, level: float, duration: float, deadline: float) -> float:
     """Pace finite bursts in real time, including for unpaced file input."""
     step = 1.0 / args.send_hz
@@ -121,7 +102,7 @@ def main() -> int:
                         time.sleep(args.off_time)
                         deadline = time.monotonic()
             else:
-                for rms, duration in signal_frames(reader, args.send_hz):
+                for rms, duration in reader.iter_rms(args.send_hz):
                     level = min(1.0, rms * args.gain) * args.level
                     deadline = play_for(controller, args, level, duration, deadline)
         return 0

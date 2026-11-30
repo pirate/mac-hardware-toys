@@ -67,6 +67,27 @@ class FloatSignalReader:
             rem = raw[n_aligned:]
             self.carry = bytearray(rem)
 
+    def iter_rms(self, update_hz: float) -> Iterator[tuple[float, float]]:
+        """Yield (RMS, seconds) windows independent of pipe read boundaries."""
+        size = max(1, round(self.sample_rate / update_hz))
+        pending = np.empty(0, dtype=np.float32)
+
+        def rms(frame: np.ndarray) -> float:
+            # Nonfinite input should stay quiet, and float64 avoids overflow
+            # when squaring unusually large float32 samples.
+            clean = np.where(np.isfinite(frame), frame, 0).astype(np.float64)
+            return float(np.sqrt(np.mean(clean * clean)))
+
+        for chunk in self.iter_chunks(chunk_bytes=size * 4):
+            pending = np.concatenate((pending, chunk))
+            while pending.size >= size:
+                frame, pending = pending[:size], pending[size:]
+                yield rms(frame), size / self.sample_rate
+        if pending.size:
+            yield rms(pending), pending.size / self.sample_rate
+        if self.carry:
+            raise ValueError("truncated float32 sample at end of input")
+
 
 @dataclass
 class FloatSignalWriter:
