@@ -77,25 +77,25 @@ def add_tone_output_args(
         "--low-hz",
         type=finite_float,
         default=default_low_hz,
-        help=f"Frequency at quiet/low sensor values (default: {default_low_hz:g}).",
+        help=f"Lower tone frequency in Hz (default: {default_low_hz:g}).",
     )
     parser.add_argument(
         "--high-hz",
         type=finite_float,
         default=default_high_hz,
-        help=f"Frequency at loud/high sensor values (default: {default_high_hz:g}).",
+        help=f"Upper tone frequency in Hz (default: {default_high_hz:g}).",
     )
     parser.add_argument(
         "--low-volume",
         type=finite_float,
         default=default_quiet,
-        help=f"Amplitude at quiet/low sensor values, 0..1 (default: {default_quiet:g}).",
+        help=f"Minimum tone amplitude, 0..1 (default: {default_quiet:g}).",
     )
     parser.add_argument(
         "--high-volume",
         type=finite_float,
         default=default_loud,
-        help=f"Amplitude at loud/high sensor values, 0..1 (default: {default_loud:g}).",
+        help=f"Maximum tone amplitude, 0..1 (default: {default_loud:g}).",
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--raw-output", action="store_true", help="Write headerless little-endian float32 mono samples.")
@@ -143,27 +143,31 @@ class ToneMapper:
     def __init__(self, config: ToneConfig) -> None:
         self.config = config
 
-    def map(self, level: float) -> tuple[float, float]:
+    def map(self, level: float, volume_level: float | None = None) -> tuple[float, float]:
         n = clamp01(level)
         freq = self.config.low_hz + (self.config.high_hz - self.config.low_hz) * n
-        amp = self.config.quiet + (self.config.loud - self.config.quiet) * n
+        volume = n if volume_level is None else clamp01(volume_level)
+        amp = self.config.quiet + (self.config.loud - self.config.quiet) * volume
         return float(freq), float(amp)
 
 
 class ToneSynth:
-    def __init__(self, *, mapper: ToneMapper, sample_rate: float) -> None:
+    def __init__(self, *, mapper: ToneMapper, sample_rate: float, initial_amp: float | None = None) -> None:
         self.mapper = mapper
         self.sample_rate = float(sample_rate)
         self._phase = 0.0
         self._last_freq = mapper.config.low_hz
-        self._last_amp = mapper.config.quiet
+        self._last_amp = mapper.config.quiet if initial_amp is None else initial_amp
 
     def render(self, *, level: float, frames: int) -> np.ndarray:
-        n = max(1, int(frames))
-        target_freq, target_amp = self.mapper.map(level)
+        return self.render_tone(*self.mapper.map(level), frames=frames)
 
-        freq_line = np.linspace(self._last_freq, target_freq, n, dtype=np.float64)
-        amp_line = np.linspace(self._last_amp, target_amp, n, dtype=np.float64)
+    def render_tone(self, target_freq: float, target_amp: float, *, frames: int) -> np.ndarray:
+        n = max(1, int(frames))
+
+        # Exclude the previous sample so even one-frame blocks reach the target.
+        freq_line = np.linspace(self._last_freq, target_freq, n + 1, dtype=np.float64)[1:]
+        amp_line = np.linspace(self._last_amp, target_amp, n + 1, dtype=np.float64)[1:]
         phase_inc = (2.0 * math.pi * freq_line) / self.sample_rate
         phase = np.cumsum(phase_inc, dtype=np.float64) + self._phase
         out = (amp_line * np.sin(phase)).astype(np.float32, copy=False)

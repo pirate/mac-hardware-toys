@@ -1,4 +1,4 @@
-"""Force Touch actuator bindings, adapted from https://github.com/os6/nospeaker.
+"""Trackpad touch and Force Touch actuator bindings, adapted from https://github.com/os6/nospeaker.
 
 Uses the same private MultitouchSupport API and sine waveform dictionary.
 See NOSPEAKER_LICENSE for the upstream MIT license.
@@ -8,6 +8,80 @@ import ctypes as C
 import math
 import plistlib
 import sys
+from contextlib import contextmanager
+from typing import Callable
+
+
+MT_FRAMEWORK = "/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport"
+
+
+class _Contact(C.Structure):
+    # MultitouchSupport returns an array of 96-byte records. Keep the full
+    # stride so a lifted or hovering finger can be skipped in a multi-touch frame.
+    _fields_ = [
+        ("frame", C.c_int32), ("timestamp", C.c_double), ("identifier", C.c_int32),
+        ("state", C.c_int32), ("finger_id", C.c_int32), ("hand_id", C.c_int32),
+        ("x", C.c_float), ("y", C.c_float), ("remaining", C.c_byte * 56),
+    ]
+
+
+_FrameCallback = C.CFUNCTYPE(
+    None, C.c_void_p, C.POINTER(_Contact), C.c_int32, C.c_double, C.c_int32,
+)
+
+
+def _first_touch(contacts, count: int) -> tuple[float, float] | None:
+    if contacts:
+        for i in range(count):
+            contact = contacts[i]
+            if contact.state not in (3, 4):  # make-touch and touching; ignore hover and release
+                continue
+            if math.isfinite(contact.x) and math.isfinite(contact.y):
+                return max(0.0, min(1.0, contact.x)), max(0.0, min(1.0, contact.y))
+    return None
+
+
+@contextmanager
+def trackpad_contacts(on_contact: Callable[[tuple[float, float] | None], None]):
+    """Subscribe to normalized finger positions on the default multitouch device."""
+    if sys.platform != "darwin":
+        raise RuntimeError("trackpad input requires macOS")
+    try:
+        mt = C.CDLL(MT_FRAMEWORK)
+        signatures = {
+            "MTDeviceCreateDefault": ([], C.c_void_p),
+            "MTRegisterContactFrameCallback": ([C.c_void_p, _FrameCallback], None),
+            "MTUnregisterContactFrameCallback": ([C.c_void_p, _FrameCallback], None),
+            "MTDeviceStart": ([C.c_void_p, C.c_int], C.c_int32),
+            "MTDeviceStop": ([C.c_void_p], C.c_int32),
+            "MTDeviceRelease": ([C.c_void_p], None),
+        }
+        for name, (args, result) in signatures.items():
+            fn = getattr(mt, name)
+            fn.argtypes, fn.restype = args, result
+    except (OSError, AttributeError) as exc:
+        raise RuntimeError("trackpad input APIs are unavailable on this macOS version") from exc
+
+    @_FrameCallback
+    def receive(_device, contacts, count, _timestamp, _frame):
+        # Copy coordinates before macOS reuses the native frame buffer.
+        on_contact(_first_touch(contacts, count))
+
+    device = mt.MTDeviceCreateDefault()
+    if not device:
+        raise RuntimeError("no trackpad found")
+    try:
+        mt.MTRegisterContactFrameCallback(device, receive)
+        try:
+            status = mt.MTDeviceStart(device, 0)
+            if status:
+                raise RuntimeError(f"could not start trackpad input (status {status})")
+            yield
+        finally:
+            mt.MTUnregisterContactFrameCallback(device, receive)
+            mt.MTDeviceStop(device)
+    finally:
+        mt.MTDeviceRelease(device)
 
 
 class TrackpadController:
@@ -19,9 +93,7 @@ class TrackpadController:
         if sys.platform != "darwin":
             raise RuntimeError("trackpad vibration requires macOS and a Force Touch trackpad")
         try:
-            self._mt = C.CDLL(
-                "/System/Library/PrivateFrameworks/MultitouchSupport.framework/MultitouchSupport"
-            )
+            self._mt = C.CDLL(MT_FRAMEWORK)
             self._cf = C.CDLL(
                 "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"
             )
