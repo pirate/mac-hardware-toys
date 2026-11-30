@@ -87,7 +87,9 @@ function icon(name, canvas) {
       const scene = latestScene.get(canvas);
       if (scene && canvas.isConnected) drawHardware(canvas, ...scene);
     };
-    img.src = new URL(`./icons/${name}.svg`, import.meta.url).href;
+    // Pages embeds the bundled script in the page, so artwork lives alongside
+    // the document on both the project URL and the local development server.
+    img.src = new URL(`./icons/${name}.svg`, document.baseURI).href;
   }
   return iconImages.get(name);
 }
