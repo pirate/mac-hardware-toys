@@ -1,3 +1,5 @@
+import { paintDemoArt } from './demos.js';
+
 export { createOutputDriver } from './outputs.js';
 
 const tau = 2*Math.PI;
@@ -94,6 +96,97 @@ function icon(name, canvas) {
   return iconImages.get(name);
 }
 
+const sourceArt = new WeakMap();
+const svgTemplates = new Map();
+
+function clearSourceArt(canvas) {
+  sourceArt.get(canvas)?.svg?.remove();
+  sourceArt.delete(canvas);
+}
+
+function paintLiveSource(name, parts, state) {
+  const reading = state.sensorData;
+  const axes = reading?.axes || {};
+  const set = (part,key,value) => parts[part]?.setAttribute(key,value);
+  const rotate = (part,angle,x,y) => set(part,'transform',`rotate(${angle} ${x} ${y})`);
+  if (name === 'microphone') {
+    set('waves','opacity',.12+.88*clamp(6*state.sourceRms));
+  } else if (name === 'magnetometer') {
+    // The projected field vector sets the compass heading. A purely vertical
+    // field has no horizontal direction, so fade both ends of the needle.
+    const horizontal = Math.hypot(axes.x,axes.y);
+    if (!Number.isFinite(horizontal)) return;
+    const bearing = Math.atan2(axes.y,axes.x)*180/Math.PI;
+    for (const part of ['north','south']) {
+      rotate(part,bearing-40,62,40);
+      set(part,'opacity',clamp(horizontal/Math.max(.01,axes.mag)));
+    }
+  } else if (name === 'ambient-light' && Number.isFinite(reading?.value)) {
+    const light=reading.unit === 'lx' ? Math.log1p(Math.max(0,reading.value))/Math.log1p(20000) : reading.value/100;
+    set('rays','opacity',.1+.9*clamp(light));
+  } else if (name === 'accelerometer') {
+    const dx=clamp((axes.x || 0)/9.80665,-1,1)*5, dy=clamp((axes.y || 0)/9.80665,-1,1)*5;
+    set('mass','transform',`translate(${dx} ${dy})`);
+  } else if (name === 'gyroscope' && reading?.unit === '°') {
+    rotate('outer',-20+(axes.roll || 0),64,38);
+    rotate('inner',38+(axes.pitch || 0),64,38);
+  } else if (name === 'gyroscope' && reading?.unit === '°/s') {
+    // This API supplies angular velocity. Ring intensity shows how quickly
+    // each axis is turning without inventing an absolute attitude.
+    set('outer','opacity',.3+.7*clamp(Math.abs(axes.roll || 0)/180));
+    set('inner','opacity',.3+.7*clamp(Math.abs(axes.pitch || 0)/180));
+  } else if (name === 'camera-motion' && Number.isFinite(reading?.value)) {
+    for (const part of ['body','head']) set(part,'opacity',.3+.7*clamp(reading.value/12.5));
+  } else if (name === 'latency-bandwidth' && Number.isFinite(reading?.mbps)) {
+    // Packet density follows the measured receive rate; spacing reflects RTT.
+    for (let i=0;i<5;i++) {
+      set('packet'+i,'opacity',.15+.85*clamp(reading.mbps/20-i));
+      set('packet'+i,'transform',`translate(${(i-2)*clamp(reading.latency/100)*2} 0)`);
+    }
+  }
+}
+
+function drawSourceArt(canvas, name, state, time, img, x, y, width, height) {
+  const mode = state.demoEnabled ? 'demo' : (state.sensorEnabled || state.micEnabled) ? 'live' : '';
+  if (!mode) { clearSourceArt(canvas); return; }
+  let layer = sourceArt.get(canvas);
+  if (!layer || layer.name !== name || layer.mode !== mode) {
+    clearSourceArt(canvas);
+    layer = {name,mode};
+    sourceArt.set(canvas,layer);
+    // Each hero owns a separate SVG tree. The source card may be scrolled
+    // offscreen while the pinned instrument continues reading the same model.
+    if (!svgTemplates.has(name)) {
+      svgTemplates.set(name,fetch(img.src).then(async response => {
+        if (!response.ok) return null;
+        const svg=new DOMParser().parseFromString(await response.text(),'image/svg+xml').documentElement;
+        return svg.hasAttribute('viewBox') ? svg : null;
+      }).catch(() => null));
+    }
+    svgTemplates.get(name).then(template => {
+      if (!template || sourceArt.get(canvas)!==layer || !canvas.isConnected) return;
+      const svg=document.importNode(template,true);
+      layer.svg=svg;
+      layer.parts=Object.fromEntries([...svg.querySelectorAll('[data-part]')].map(el => [el.dataset.part,el]));
+      svg.setAttribute('class','hardware-source');
+      svg.setAttribute('aria-hidden','true');
+      svg.style.cssText='position:absolute;pointer-events:none';
+      canvas.after(svg);
+      const scene=latestScene.get(canvas);
+      if (scene) drawHardware(canvas,...scene);
+    });
+  }
+  if (!layer.svg) return;
+  const left=canvas.offsetLeft+x-width/2, top=canvas.offsetTop+y-height/2;
+  const bounds=[left,top,width,height].join('/');
+  if (layer.bounds !== bounds) {
+    Object.assign(layer.svg.style,{left:left+'px',top:top+'px',width:width+'px',height:height+'px'});
+    layer.bounds=bounds;
+  }
+  if (mode === 'demo' && state.demoModel) paintDemoArt(name,layer.parts,state.demoModel,time,state);
+  else if (mode === 'live') paintLiveSource(name,layer.parts,state);
+}
+
 function paintInstrument(c,img,x,y,width,height,name,response,time,reduced) {
   c.save();
   const level = clamp(response?.level || 0);
@@ -155,6 +248,7 @@ function drawInstruments(canvas, viewport, state, patch, time) {
     const scale = Math.min(imageWidth / img.naturalWidth, maxHeight / img.naturalHeight);
     const width = scale * img.naturalWidth, height = scale * img.naturalHeight;
     paintInstrument(c,img,x,mid,width,height,name,output ? response : null,time,state.reducedMotion);
+    if (!output) drawSourceArt(canvas,name,state,time,img,x,mid,width,height);
   }
 
   // The wire carries the post-transform samples; limiting the sweep to 15 ms
@@ -198,12 +292,15 @@ function drawInstruments(canvas, viewport, state, patch, time) {
 export function drawHardware(canvas,state,patch,time) {
   const viewport=context(canvas); if(!viewport)return;
   latestScene.set(canvas, [state,patch,time]);
+  const layer=sourceArt.get(canvas);
+  if (layer && layer.name !== patch.source) clearSourceArt(canvas);
   // Touches need a surface on which to land. Other inputs are legible as
   // their own instruments, including external sensors away from the laptop.
-  if (patch.source !== 'trackpad-xy' && patch.source !== 'trackpad-force') {
+  if (patch.source !== 'trackpad-xy' && (patch.source !== 'trackpad-force' || state.demoEnabled)) {
     drawInstruments(canvas, viewport, state, patch, time);
     return;
   }
+  clearSourceArt(canvas);
   const {c,w,h}=viewport, effect=patch.output;
   const r=state.outputResponse ?? {};
   const level=clamp(r.level??state.level??0), wave=r.wave??state.transformedWave??[];
