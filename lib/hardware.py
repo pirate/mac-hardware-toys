@@ -322,7 +322,9 @@ class FanSpeedController:
         self._conn = 0
         self._iokit = None
         self._last_kr = None
+        self._write_error: str | None = None
         self._fan_indices: list[int] = []
+        self._mode_keys: dict[int, str] = {}
         self._fan_mins: dict[int, float] = {}
         self._fan_maxs: dict[int, float] = {}
         self._open_applesmc()
@@ -438,7 +440,7 @@ class FanSpeedController:
         req.key = self._key_to_u32(key)
         req.data8 = self._SMC_READ_KEYINFO
         info = self._smc_call(req)
-        if info is None:
+        if info is None or info.result:
             return None
         data_size = int(info.keyInfo.dataSize)
         if data_size <= 0 or data_size > 32:
@@ -450,16 +452,12 @@ class FanSpeedController:
         req.keyInfo.dataSize = ctypes.c_uint32(data_size)
         req.data8 = self._SMC_READ_BYTES
         val = self._smc_call(req)
-        if val is None:
+        if val is None or val.result:
             return None
         data = bytes(bytearray(val.bytes)[:data_size])
         return dtype, data
 
     def _write_key(self, key: str, payload: bytes) -> bool:
-        info = self._read_key(key)
-        if info is None:
-            return False
-        _dtype, _ = info
         size_info = _SMCKeyData()
         size_info.key = self._key_to_u32(key)
         size_info.data8 = self._SMC_READ_KEYINFO
@@ -467,7 +465,8 @@ class FanSpeedController:
         if key_info_out is None:
             return False
         data_size = int(key_info_out.keyInfo.dataSize)
-        if data_size <= 0 or data_size > 32:
+        if key_info_out.result or not 0 < data_size <= 32:
+            self._write_error = f"AppleSMC key {key} is unavailable (status {key_info_out.result:#04x})"
             return False
 
         req = _SMCKeyData()
@@ -477,7 +476,14 @@ class FanSpeedController:
         write_bytes = payload[:data_size].ljust(data_size, b"\x00")
         for i in range(data_size):
             req.bytes[i] = write_bytes[i]
-        return self._smc_call(req) is not None
+        response = self._smc_call(req)
+        if response is None:
+            return False
+        # The IOKit call can succeed while the SMC rejects the write.
+        if response.result:
+            self._write_error = f"AppleSMC rejected write to {key} (status {response.result:#04x})"
+            return False
+        return True
 
     def _read_rpm_key(self, key: str) -> float | None:
         record = self._read_key(key)
@@ -500,18 +506,24 @@ class FanSpeedController:
     def _write_rpm_key(self, key: str, rpm: float) -> bool:
         record = self._read_key(key)
         if record is None:
+            self._write_error = f"AppleSMC could not read {key}"
             return False
         dtype, data = record
         if dtype == "fpe2" and len(data) >= 2:
             return self._write_key(key, self._encode_fpe2_bytes(rpm))
         if dtype == "flt " and len(data) >= 4:
             return self._write_key(key, struct.pack("<f", float(rpm)))
+        self._write_error = f"AppleSMC key {key} has unsupported format {dtype!r}"
         return False
 
     def _write_mode_key(self, idx: int, mode: int) -> bool:
-        key = f"F{idx}Md"
+        key = self._mode_keys.get(idx)
+        if key is None:
+            self._write_error = f"AppleSMC fan {idx} has no supported mode key"
+            return False
         record = self._read_key(key)
         if record is None:
+            self._write_error = f"AppleSMC could not read {key}"
             return False
         dtype, data = record
         size = max(1, len(data))
@@ -547,6 +559,14 @@ class FanSpeedController:
             _ = self._probe_fan(idx)
         if not self._fan_indices:
             return
+        # Newer machines expose F*md. Probe the reported keys so older Macs
+        # continue using F*Md without tying the spelling to a model number.
+        for idx in self._fan_indices:
+            for suffix in ("md", "Md"):
+                key = f"F{idx}{suffix}"
+                if self._read_key(key) is not None:
+                    self._mode_keys[idx] = key
+                    break
         self._backend = "applesmc-iokit"
 
     def _left_right_indices(self) -> tuple[int, int] | None:
@@ -573,6 +593,8 @@ class FanSpeedController:
 
     @property
     def diagnostic(self) -> str:
+        if self._write_error:
+            return self._write_error
         if self._last_kr not in (None, 0):
             return f"AppleSMC kr={self._last_kr}"
         if self._backend is not None:
@@ -611,6 +633,7 @@ class FanSpeedController:
         return float(left), float(right)
 
     def set(self, left_rpm: float, right_rpm: float) -> bool:
+        self._write_error = None
         if self._backend != "applesmc-iokit":
             return False
         pair = self._left_right_indices()
