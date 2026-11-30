@@ -51,12 +51,12 @@ microphone | heartbeat | keyboard-brightness
 keyboard-brightness --help
 ```
 
-All commands have basic args like `--set ...`, `--json`, `--raw`, making it easy to do useful things with your mac hardware.
+Use `--help` on any command to see its sensor, signal, or hardware controls.
 
 >  - 💡 Flash your ⌨️ keyboard lights + play a sound when a background processes completes
 >  - 🎵 Pulse your fans in sync with some musc playing ambiently 🎵 music bpm
 >  - ❤️ Pulse your screen brightness in sync with your heart, detecting your pulse from wrists resting on laptop (via accelerometer)
->  - 🔬 Get/Set/Stream accelerometer+gyroscope+microphone/etc. data as simple `--raw` scalar values or `--json`, or...
+>  - 🔬 Get/Set/Stream accelerometer+gyroscope+microphone/etc. data as simple float32 samples or `--json`, or...
   
 By default when used in pipes, commands represent signals as an audible 🎼 ***mono audio*** tone, expressed as a byte stream.
 
@@ -78,14 +78,6 @@ By default when used in pipes, commands represent signals as an audible 🎼 ***
 <img width="1004" height="665" alt="Screenshot 2026-02-20 at 11 19 36 PM" src="https://github.com/user-attachments/assets/c30f02b1-2695-4e5f-9724-e01986ba799d" />
 
 ---
-
-## Quickstart
-
-```bash
-pip install mac-hardware-toys
-# or
-uvx tool add mac-hardware-toys
-```
 
 ### Examples
 
@@ -116,7 +108,7 @@ gyroscope | tee >(speaker) | visualizer
 ### `accelerometer`
 
 - Purpose: read Apple SPU accelerometer and emit mono signal.
-- Args: `--rate <hz>` (<= 800), `--axis x|y|z|mag`, `--raw`.
+- Args: `--rate <hz>` (<= 800), `--axis x|y|z|mag`, `--raw-output`.
 - Notes: requires root; when run from a terminal it auto-prompts via `sudo`.
 
 ### `ambient-light`
@@ -149,29 +141,29 @@ gyroscope | tee >(speaker) | visualizer
 ### `metronome [bpm]`
 
 - Purpose: emit metronome pulses; with piped stdin it auto-detects/follows BPM.
-- Args: optional `bpm`, `--rate` (fixed mode), `--pulse-ms`, `--tone-hz`, `--level`, `--accent-every`, `--accent-gain`, `--block-size`, `--count`, `--min-bpm`, `--max-bpm`, `--detect-low-hz`, `--detect-high-hz`, `--self-echo-ms`, `--follow`, `--debug`, `--raw`.
+- Args: optional `bpm`, `--rate` (fixed mode), `--pulse-ms`, `--tone-hz`, `--level`, `--accent-every`, `--accent-gain`, `--block-size`, `--count`, `--min-bpm`, `--max-bpm`, `--detect-low-hz`, `--detect-high-hz`, `--self-echo-ms`, `--follow`, `--debug`, `--raw-output`.
 
 ---
 
 ### `bandpass <low_hz> <high_hz>`
 
 - Purpose: realtime cascaded high/low-pass filter.
-- Args: positional cutoffs or `--low/--high`, `--chunk-bytes`, `--raw --rate`.
+- Args: positional cutoffs or `--low/--high`, `--chunk-bytes`, `--raw-input --rate`.
 
 ### `frequency-shift <factor>`
 
 - Purpose: best-effort realtime frequency scaling, takes a scalar multiplier like 0.1~1000.
-- Args: `factor`, `--chunk-bytes`, `--raw --rate`.
+- Args: `factor`, `--chunk-bytes`, `--raw-input --rate`.
 
 ### `volume-shift <gain>`
 
 - Purpose: scalar amplitude gain.
-- Args: `gain`, `--chunk-bytes`, `--raw --rate`.
+- Args: `gain`, `--chunk-bytes`, `--raw-input --rate`.
 
 ### `heartbeat`
 
 - Purpose: emit BPM/confidence JSON lines from incoming signal (typically bandpassed). When piped onward, it passes the signal through on stdout and writes JSON to stderr. Perfect for detecting your actual heartbeat from the subtle pulsing of your wrists resting on the palmrests. Also works great for detecting BPM from music.
-- Args: `--interval`, `--window-seconds`, `--emit-final`, `--chunk-bytes`, `--raw --rate`.
+- Args: `--interval`, `--window-seconds`, `--emit-final`, `--chunk-bytes`, `--raw-input --rate`.
 
 ---
 
@@ -183,7 +175,7 @@ gyroscope | tee >(speaker) | visualizer
 ### `trackpad-vibration`
 
 - Purpose: drive the Force Touch trackpad haptic motor from incoming signal strength, or vibrate a fixed number of times.
-- Args: `--pulse`, `--on-time`, `--off-time`, `--frequency`, `--level`, `--gain`, `--send-hz`, `--raw --rate`.
+- Args: `--pulse`, `--on-time`, `--off-time`, `--frequency`, `--level`, `--gain`, `--send-hz`, `--raw-input --rate`.
 - Notes:
   - `--pulse=<N>` ignores stdin and vibrates N times; `--on-time` and `--off-time` are seconds (both default to `0.2`).
   - With piped input, RMS signal strength controls vibration intensity at `--send-hz` (default `50`, range `10..200`). `--gain` scales the input before clipping to `0..1`; `--level` sets maximum strength (`0..1`, default `1`). Silence produces no vibration.
@@ -194,7 +186,7 @@ gyroscope | tee >(speaker) | visualizer
 ### `visualizer`
 
 - Purpose: terminal waveform + level monitor.
-- Args: `--fps`, `--window-seconds`, `--chunk-bytes`, `--raw --rate`.
+- Args: `--fps`, `--window-seconds`, `--chunk-bytes`, `--raw-input --rate`.
 
 ### `keyboard-brightness`
 
@@ -372,12 +364,19 @@ source .venv/bin/activate
 
 ## Stdio Audio Format
 
-All stream tools read/write:
+The default stream format is MSIG1:
 
 - header: `MSIG1 <sample_rate_hz>\n`
 - payload: little-endian `float32` mono samples
 
-Most processors also support raw float32 input via `--raw --rate <hz>`.
+Sources write MSIG1 by default. Use `--raw-output` to omit the header. Consumers accept MSIG1 by default or `--raw-input --rate <hz>` for headerless samples. Filters accept both options independently. Sample rates may be fractional. Choose frequencies below half the sample rate.
+
+```bash
+sine 2 --rate 200 --raw-output | bandpass 0.8 3 --raw-input --rate 200 | heartbeat --json
+metronome 120 --raw-output | capslock-light --raw-input --rate 44100
+```
+
+The three sensor tone sources scale their frequency range together when the upper tone reaches half the requested sample rate. `speaker --device-rate` sets the separate playback rate. `heartbeat --json` writes estimates to stdout even when redirected.
 
 ---
 

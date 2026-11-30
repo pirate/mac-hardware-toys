@@ -1,12 +1,21 @@
 """Runtime bootstrap helpers for command entrypoints."""
 
 
+import argparse
+import math
 import os
 import shutil
 import shlex
 import subprocess
 import sys
 from pathlib import Path
+
+
+def finite_float(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value):
+        raise argparse.ArgumentTypeError("expected a finite number")
+    return value
 
 
 def maybe_reexec_venv(script_path: str, *, env_flag: str = "MSIG_SKIP_REEXEC") -> None:
@@ -95,7 +104,12 @@ def _sudo_hint() -> str:
     return shlex.join(["sudo", argv0, *sys.argv[1:]])
 
 
-def require_root(script_path: str | None = None, *, auto_env: str = "MSIG_AUTO_SUDO") -> None:
+def require_root(
+    script_path: str | None = None,
+    *,
+    sudo_calls: tuple[tuple[str, str], ...],
+    auto_env: str = "MSIG_AUTO_SUDO",
+) -> None:
     """Ensure command runs as root.
 
     If not already root, attempt to re-exec via sudo while preserving stdio so
@@ -113,21 +127,27 @@ def require_root(script_path: str | None = None, *, auto_env: str = "MSIG_AUTO_S
 
     if can_auto and sudo_bin:
         cmd = [sudo_bin, "-E"]
-        if not has_tty:
-            # In non-interactive contexts only proceed when sudo is already cached
-            # (or NOPASSWD), so we avoid noisy prompt failures on stderr.
-            check = subprocess.run(
-                [sudo_bin, "-n", "true"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-            )
-            if check.returncode != 0:
-                cmd = []
-            else:
-                cmd.append("-n")
+        # Probe first so cached/passwordless sudo stays silent. Passing -n to
+        # the real command also guarantees a suppressed notice cannot be
+        # followed by an unexpected password prompt.
+        check = subprocess.run(
+            [sudo_bin, "-n", "true"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        sudo_ready = check.returncode == 0
+        if sudo_ready:
+            cmd.append("-n")
+        elif not has_tty:
+            cmd = []
         if cmd:
             cmd.extend([sys.executable, script, *sys.argv[1:]])
+            if not sudo_ready:
+                calls = ",".join(
+                    f"{class_name}.{method_name}" for class_name, method_name in sudo_calls
+                )
+                print(f"[sudo] needed to call {calls}(...)", file=sys.stderr, flush=True)
             os.execv(sudo_bin, cmd)
 
     print(f"{prog}: requires root privileges.", file=sys.stderr)

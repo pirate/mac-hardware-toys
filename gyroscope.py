@@ -162,14 +162,14 @@ def main() -> int:
     args = parse_args()
 
     from lib.sensor_tone import ToneMapper, ToneSynth, require_root, tone_config_from_args
-    from lib.signal_stream import FloatSignalWriter, install_sigpipe_default
+    from lib.signal_stream import FloatSignalWriter
     from lib.spu_sensor import SHM_SIZE, sensor_worker, shm_read_new, shm_read_new_gyro
 
-    require_root(__file__)
     tone = tone_config_from_args(args)
     axis = str(args.axis)
     decimate = max(1, int(args.decimate))
 
+    require_root(__file__)
     shm_accel = shared_memory.SharedMemory(create=True, size=SHM_SIZE)
     shm_gyro = shared_memory.SharedMemory(create=True, size=SHM_SIZE)
     for i in range(SHM_SIZE):
@@ -192,7 +192,8 @@ def main() -> int:
 
     signal.signal(signal.SIGINT, _stop)
     signal.signal(signal.SIGTERM, _stop)
-    install_sigpipe_default()
+    # Keep Python's BrokenPipeError so closing a pipeline joins both sensor buffers
+    # and the worker in the cleanup block below.
 
     try:
         worker = multiprocessing.Process(
@@ -254,9 +255,10 @@ def main() -> int:
                     sys.stdout.flush()
             return 0
 
-        writer = FloatSignalWriter.to_stdout(sample_rate=tone.sample_rate)
+        writer = FloatSignalWriter.to_stdout(sample_rate=tone.sample_rate, raw=args.raw_output)
         synth = ToneSynth(mapper=mapper, sample_rate=tone.sample_rate)
-        chunk_frames = max(64, int(round(tone.sample_rate * 0.02)))
+        chunk_frames = max(1, int(round(tone.sample_rate * 0.02)))
+        next_chunk = time.monotonic()
 
         while running:
             if worker.exitcode is not None:
@@ -283,6 +285,10 @@ def main() -> int:
 
             writer.write(synth.render(level=level, frames=chunk_frames))
             writer.flush()
+            # A fast downstream reader must not accelerate the sensor clock.
+            next_chunk = max(next_chunk + chunk_frames / tone.sample_rate, time.monotonic())
+            while running and (delay := next_chunk - time.monotonic()) > 0:
+                time.sleep(min(0.05, delay))
 
         return 0
 

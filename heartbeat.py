@@ -14,9 +14,11 @@ for _p in reversed((LIB_ROOT, ROOT)):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from lib.bootstrap import maybe_reexec_venv
+from lib.bootstrap import finite_float, maybe_reexec_venv
 
 maybe_reexec_venv(__file__)
+
+from lib.signal_stream import stream_command
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -29,13 +31,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--interval",
-        type=float,
+        type=finite_float,
         default=1.0,
         help="Emit interval in stream seconds (default: 1.0).",
     )
     p.add_argument(
         "--window-seconds",
-        type=float,
+        type=finite_float,
         default=10.0,
         help="Estimator history window (default: 10.0).",
     )
@@ -46,21 +48,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="Read size in bytes (default: 16384).",
     )
     p.add_argument(
-        "--raw",
-        action="store_true",
-        help="Read raw float32 input instead of MSIG1 header.",
-    )
-    p.add_argument(
         "--rate",
-        type=float,
+        type=finite_float,
         default=None,
-        help="Input sample rate Hz (required with --raw).",
+        help="Input sample rate Hz (required with --raw-input).",
     )
     p.add_argument(
         "--emit-final",
         action="store_true",
         help="Emit one final estimate at EOF if the interval boundary was not hit.",
     )
+    p.add_argument("--raw-input", action="store_true", help="Read headerless float32 mono samples (requires --rate).")
+    p.add_argument("--raw-output", action="store_true", help="Pass through headerless float32 samples on stdout.")
+    p.add_argument("--json", action="store_true", help="Always write BPM estimates as JSON lines on stdout.")
     return p
 
 
@@ -76,13 +76,14 @@ def emit_line(
     payload = {
         "t_sec": round(stream_seconds, 3),
         "samples": int(samples_seen),
-        "sample_rate_hz": int(round(sample_rate)),
+        "sample_rate_hz": sample_rate,
         "bpm": None if bpm is None else round(float(bpm), 2),
         "confidence": round(float(confidence), 3),
     }
     print(json.dumps(payload, separators=(",", ":")), file=out_stream, flush=True)
 
 
+@stream_command
 def main() -> int:
     args = build_parser().parse_args()
 
@@ -99,15 +100,15 @@ def main() -> int:
     if args.interval <= 0:
         print("error: --interval must be > 0", file=sys.stderr)
         return 2
-    if args.window_seconds <= 0:
-        print("error: --window-seconds must be > 0", file=sys.stderr)
+    if args.window_seconds < 5:
+        print("error: --window-seconds must be >= 5", file=sys.stderr)
         return 2
     if args.chunk_bytes < 4:
         print("error: --chunk-bytes must be >= 4", file=sys.stderr)
         return 2
 
     try:
-        reader = FloatSignalReader.from_stdin(raw=args.raw, sample_rate=args.rate)
+        reader = FloatSignalReader.from_stdin(raw=args.raw_input, sample_rate=args.rate)
     except EOFError:
         return 0
     except StreamFormatError as exc:
@@ -117,22 +118,29 @@ def main() -> int:
     estimator = HeartbeatEstimator(
         sample_rate=reader.sample_rate, window_seconds=args.window_seconds
     )
-    stdout_piped = not os.isatty(sys.stdout.fileno())
+    stdout_piped = not args.json and not os.isatty(sys.stdout.fileno())
     json_stream = sys.stderr if stdout_piped else sys.stdout
-    writer = FloatSignalWriter.to_stdout(sample_rate=reader.sample_rate, raw=args.raw) if stdout_piped else None
+    writer = FloatSignalWriter.to_stdout(sample_rate=reader.sample_rate, raw=args.raw_output) if stdout_piped else None
     emit_every = max(1, int(round(args.interval * reader.sample_rate)))
     next_emit = emit_every
     samples_seen = 0
     emitted = 0
 
     for chunk in reader.iter_chunks(chunk_bytes=args.chunk_bytes):
-        estimator.add(chunk)
-        samples_seen += int(chunk.size)
         if writer is not None:
             writer.write(chunk)
             writer.flush()
 
-        while samples_seen >= next_emit:
+        # A pipe read can span several intervals. Feed only samples available
+        # at each timestamp so telemetry is independent of OS buffering.
+        pos = 0
+        while pos < chunk.size:
+            count = min(chunk.size - pos, next_emit - samples_seen)
+            estimator.add(chunk[pos:pos + count])
+            pos += count
+            samples_seen += count
+            if samples_seen < next_emit:
+                continue
             bpm, conf = estimator.estimate()
             emit_line(
                 stream_seconds=next_emit / reader.sample_rate,

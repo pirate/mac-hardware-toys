@@ -15,9 +15,11 @@ for _p in reversed((LIB_ROOT, REPO_ROOT)):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from lib.bootstrap import maybe_reexec_venv
+from lib.bootstrap import finite_float, maybe_reexec_venv
 
 maybe_reexec_venv(__file__)
+
+from lib.signal_stream import stream_command, add_raw_input_args
 
 
 def parse_args() -> argparse.Namespace:
@@ -26,7 +28,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--device-rate",
-        type=float,
+        type=finite_float,
         default=None,
         help="Output device sample rate in Hz (default: output device default).",
     )
@@ -36,21 +38,25 @@ def parse_args() -> argparse.Namespace:
         default=1024,
         help="Output block size in frames.",
     )
+    add_raw_input_args(parser)
     return parser.parse_args()
 
 
+@stream_command
 def main() -> int:
     args = parse_args()
+    if args.block_size <= 0:
+        raise SystemExit("--block-size must be > 0")
 
     from lib.dsp import LinearResampler
-    from lib.signal_stream import FloatSignalReader, StreamFormatError, is_tty_stdin
+    from lib.signal_stream import FloatSignalReader, is_tty_stdin
 
     if is_tty_stdin():
         raise SystemExit("speaker expects an MSIG1 stream on stdin")
 
     try:
-        reader = FloatSignalReader.from_stdin()
-    except (EOFError, StreamFormatError):
+        reader = FloatSignalReader.from_stdin(raw=args.raw_input, sample_rate=args.rate)
+    except EOFError:
         return 0
     input_rate = float(reader.sample_rate)
 
@@ -74,7 +80,7 @@ def main() -> int:
         channels=1,
         samplerate=output_rate,
         dtype="float32",
-        blocksize=max(1, int(args.block_size)),
+        blocksize=args.block_size,
     ) as stream:
         for chunk in reader.iter_chunks(chunk_bytes=8192):
             out = resampler.process(chunk) if resampler is not None else chunk

@@ -12,7 +12,7 @@ for _p in (LIB_ROOT, REPO_ROOT):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from lib.bootstrap import maybe_reexec_venv
+from lib.bootstrap import finite_float, maybe_reexec_venv
 
 maybe_reexec_venv(__file__)
 
@@ -33,13 +33,13 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--angle-min",
-        type=float,
+        type=finite_float,
         default=0.0,
         help="Angle treated as fully closed (default: 0).",
     )
     parser.add_argument(
         "--angle-max",
-        type=float,
+        type=finite_float,
         default=180.0,
         help="Angle treated as fully open (default: 180).",
     )
@@ -59,7 +59,6 @@ def main() -> int:
         tone_config_from_args,
     )
 
-    require_root(__file__)
     tone = tone_config_from_args(args)
 
     angle_min = float(args.angle_min)
@@ -89,6 +88,7 @@ def main() -> int:
             },
         )
 
+    require_root(__file__)
     stream = SPUReportStream(usage_page=0x0020, usage=0x008A)
     return run_sensor_source(
         sensor_name="lid-angle",
@@ -96,6 +96,7 @@ def main() -> int:
         parse_report=parse_report,
         tone=tone,
         json_mode=bool(args.json),
+        raw=args.raw_output,
     )
 
 

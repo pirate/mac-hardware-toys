@@ -107,20 +107,18 @@ class HeartbeatEstimator:
         if var < 1e-20:
             return None, 0.0
 
-        lag_lo = int(fs * 0.3)   # 200 bpm max
+        lag_lo = max(1, int(fs * 0.3))   # 200 bpm max
         lag_hi = min(int(fs * 1.2), arr.size // 2)  # 50 bpm min
         if lag_hi <= lag_lo:
             return None, 0.0
 
-        best_r = -1.0
-        best_lag = lag_lo
-        for lag in range(lag_lo, lag_hi):
-            a = arr[:-lag]
-            b = arr[lag:]
-            r = float(np.dot(a, b) / var)
-            if r > best_r:
-                best_r = r
-                best_lag = lag
+        # Zero padding gives the same linear autocorrelation as the dot
+        # products, without a full audio window scan for every possible lag.
+        fft_size = 1 << (2 * arr.size - 1).bit_length()
+        spectrum = np.fft.rfft(arr, n=fft_size)
+        correlation = np.fft.irfft(spectrum * spectrum.conj(), n=fft_size)
+        best_lag = lag_lo + int(np.argmax(correlation[lag_lo:lag_hi]))
+        best_r = float(correlation[best_lag] / var)
 
         if best_r < 0.12:
             return None, max(0.0, best_r)
@@ -142,8 +140,8 @@ class ChunkFrequencyScaler:
         if n <= 1 or self.factor == 1.0:
             return x
         base = np.arange(n, dtype=np.float64)
-        idx = np.mod(base * self.factor, n - 1)
-        y = np.interp(idx, base, x.astype(np.float64, copy=False))
+        idx = np.mod(base * self.factor, n)
+        y = np.interp(idx, base, x, period=n)
         return y.astype(np.float32, copy=False)
 
 

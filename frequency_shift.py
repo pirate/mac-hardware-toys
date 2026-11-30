@@ -12,9 +12,11 @@ for _p in reversed((LIB_ROOT, ROOT)):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from lib.bootstrap import maybe_reexec_venv
+from lib.bootstrap import finite_float, maybe_reexec_venv
 
 maybe_reexec_venv(__file__)
+
+from lib.signal_stream import add_raw_input_args, stream_command
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -24,27 +26,19 @@ def build_parser() -> argparse.ArgumentParser:
             "(best-effort chunk-local algorithm)."
         )
     )
-    p.add_argument("factor", type=float, help="Frequency multiplier (> 0).")
+    p.add_argument("factor", type=finite_float, help="Frequency multiplier (> 0).")
     p.add_argument(
         "--chunk-bytes",
         type=int,
-        default=16384,
-        help="Read size in bytes (default: 16384).",
-    )
-    p.add_argument(
-        "--raw",
-        action="store_true",
-        help="Read raw float32 input instead of MSIG1 header.",
-    )
-    p.add_argument(
-        "--rate",
-        type=float,
         default=None,
-        help="Input sample rate Hz (required with --raw).",
+        help="Processing window in bytes (default: about 40 ms).",
     )
+    add_raw_input_args(p)
+    p.add_argument("--raw-output", action="store_true", help="Write headerless little-endian float32 mono samples.")
     return p
 
 
+@stream_command
 def main() -> int:
     args = build_parser().parse_args()
 
@@ -61,12 +55,12 @@ def main() -> int:
     if args.factor <= 0:
         print("error: factor must be > 0", file=sys.stderr)
         return 2
-    if args.chunk_bytes < 8:
-        print("error: --chunk-bytes must be >= 8", file=sys.stderr)
+    if args.chunk_bytes is not None and (args.chunk_bytes < 8 or args.chunk_bytes % 4):
+        print("error: --chunk-bytes must be a multiple of 4 and >= 8", file=sys.stderr)
         return 2
 
     try:
-        reader = FloatSignalReader.from_stdin(raw=args.raw, sample_rate=args.rate)
+        reader = FloatSignalReader.from_stdin(raw=args.raw_input, sample_rate=args.rate)
     except EOFError:
         return 0
     except StreamFormatError as exc:
@@ -74,12 +68,14 @@ def main() -> int:
         return 2
 
     scaler = ChunkFrequencyScaler(factor=args.factor)
-    writer = FloatSignalWriter.to_stdout(sample_rate=reader.sample_rate, raw=False)
+    writer = FloatSignalWriter.to_stdout(sample_rate=reader.sample_rate, raw=args.raw_output)
 
     try:
-        for chunk in reader.iter_chunks(chunk_bytes=args.chunk_bytes):
+        size = args.chunk_bytes // 4 if args.chunk_bytes else max(2, round(reader.sample_rate * 0.04))
+        chunks = reader.iter_chunks() if args.factor == 1 else reader.iter_frames(size)
+        for chunk in chunks:
             writer.write(scaler.process(chunk))
-        writer.flush()
+            writer.flush()
     except BrokenPipeError:
         return 0
 

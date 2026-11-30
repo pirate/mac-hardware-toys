@@ -15,7 +15,7 @@ from typing import Callable
 
 import numpy as np
 
-from lib.bootstrap import require_root as _require_root
+from lib.bootstrap import finite_float, require_root as _require_root
 from lib.signal_stream import FloatSignalWriter, install_sigpipe_default
 
 
@@ -34,7 +34,13 @@ def normalize(value: float, low: float, high: float) -> float:
 
 
 def require_root(script_path: str | None = None) -> None:
-    _require_root(script_path)
+    _require_root(
+        script_path,
+        sudo_calls=(
+            ("IOKit", "IORegistryEntrySetCFProperty"),
+            ("IOKit", "IOHIDDeviceOpen"),
+        ),
+    )
 
 
 @dataclass(frozen=True)
@@ -63,35 +69,37 @@ def add_tone_output_args(
 ) -> None:
     parser.add_argument(
         "--rate",
-        type=float,
+        type=finite_float,
         default=default_rate,
         help=f"Output sample rate in Hz (default: {default_rate:g}).",
     )
     parser.add_argument(
         "--low-hz",
-        type=float,
+        type=finite_float,
         default=default_low_hz,
         help=f"Frequency at quiet/low sensor values (default: {default_low_hz:g}).",
     )
     parser.add_argument(
         "--high-hz",
-        type=float,
+        type=finite_float,
         default=default_high_hz,
         help=f"Frequency at loud/high sensor values (default: {default_high_hz:g}).",
     )
     parser.add_argument(
         "--low-volume",
-        type=float,
+        type=finite_float,
         default=default_quiet,
         help=f"Amplitude at quiet/low sensor values, 0..1 (default: {default_quiet:g}).",
     )
     parser.add_argument(
         "--high-volume",
-        type=float,
+        type=finite_float,
         default=default_loud,
         help=f"Amplitude at loud/high sensor values, 0..1 (default: {default_loud:g}).",
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--raw-output", action="store_true", help="Write headerless little-endian float32 mono samples.")
+    mode.add_argument(
         "--json",
         action="store_true",
         help="Emit JSONL sensor readings instead of an MSIG1 tone stream.",
@@ -117,6 +125,11 @@ def tone_config_from_args(args: argparse.Namespace) -> ToneConfig:
     if loud < quiet:
         quiet, loud = loud, quiet
 
+    if high_hz >= rate / 2:
+        # Scale both endpoints together so sensor movement still changes pitch.
+        scale = (rate * 0.45) / high_hz
+        low_hz *= scale
+        high_hz *= scale
     return ToneConfig(
         sample_rate=rate,
         low_hz=low_hz,
@@ -140,7 +153,7 @@ class ToneMapper:
 class ToneSynth:
     def __init__(self, *, mapper: ToneMapper, sample_rate: float) -> None:
         self.mapper = mapper
-        self.sample_rate = max(1.0, float(sample_rate))
+        self.sample_rate = float(sample_rate)
         self._phase = 0.0
         self._last_freq = mapper.config.low_hz
         self._last_amp = mapper.config.quiet
@@ -390,6 +403,7 @@ def run_sensor_source(
     parse_report: ReportParser,
     tone: ToneConfig,
     json_mode: bool,
+    raw: bool = False,
     initial_level: float = 0.0,
 ) -> int:
     install_sigpipe_default()
@@ -427,9 +441,10 @@ def run_sensor_source(
                     sys.stdout.flush()
             return 0
 
-        writer = FloatSignalWriter.to_stdout(sample_rate=tone.sample_rate)
+        writer = FloatSignalWriter.to_stdout(sample_rate=tone.sample_rate, raw=raw)
         synth = ToneSynth(mapper=mapper, sample_rate=tone.sample_rate)
-        chunk_frames = max(64, int(round(tone.sample_rate * 0.02)))
+        chunk_frames = max(1, int(round(tone.sample_rate * 0.02)))
+        next_chunk = time.monotonic()
 
         while running:
             stream.poll(0.01)
@@ -441,6 +456,10 @@ def run_sensor_source(
 
             writer.write(synth.render(level=level, frames=chunk_frames))
             writer.flush()
+            # A fast downstream reader must not accelerate the sensor clock.
+            next_chunk = max(next_chunk + chunk_frames / tone.sample_rate, time.monotonic())
+            while running and (delay := next_chunk - time.monotonic()) > 0:
+                time.sleep(min(0.05, delay))
         return 0
     except BrokenPipeError:
         return 0

@@ -16,9 +16,11 @@ for _p in reversed((LIB_ROOT, REPO_ROOT)):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from lib.bootstrap import maybe_reexec_venv, require_root
+from lib.bootstrap import finite_float, maybe_reexec_venv, require_root
 
 maybe_reexec_venv(__file__)
+
+from lib.signal_stream import stream_command, add_raw_input_args
 
 
 class BeatFollower:
@@ -122,6 +124,13 @@ def clamp01(value: float) -> float:
 
 MAX_SEND_HZ = 4.0
 
+APPLESMC_SUDO_ARGS = {
+    "sudo_calls": (
+        ("IOKit", "IOServiceOpen"),
+        ("IOKit", "IOConnectCallStructMethod"),
+    ),
+}
+
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
@@ -129,25 +138,25 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--send-hz",
-        type=float,
+        type=finite_float,
         default=MAX_SEND_HZ,
         help=f"Maximum fan target update rate in Hz (capped at {MAX_SEND_HZ:.0f}).",
     )
     parser.add_argument(
         "--min-rpm",
-        type=float,
+        type=finite_float,
         default=None,
         help="Lower RPM bound used for pulsing (auto from hardware by default).",
     )
     parser.add_argument(
         "--max-rpm",
-        type=float,
+        type=finite_float,
         default=None,
         help="Upper RPM bound used for pulsing (auto from hardware by default).",
     )
     parser.add_argument(
         "--min-frac",
-        type=float,
+        type=finite_float,
         default=0.0,
         help=(
             "Lower bound as fraction of hardware span (0..1) when --min-rpm is not set "
@@ -156,7 +165,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--max-frac",
-        type=float,
+        type=finite_float,
         default=1.0,
         help=(
             "Upper bound as fraction of hardware span (0..1) when --max-rpm is not set "
@@ -165,7 +174,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--pulse-depth",
-        type=float,
+        type=finite_float,
         default=0.2,
         help="Inactive side pulse ratio while alternating (0..1, default: 0.2).",
     )
@@ -193,43 +202,43 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--beat-threshold",
-        type=float,
+        type=finite_float,
         default=0.58,
         help="Envelope threshold (0..1) for beat-triggered side switching.",
     )
     parser.add_argument(
         "--beat-hold-ms",
-        type=float,
+        type=finite_float,
         default=180.0,
         help="Minimum milliseconds between side switches.",
     )
     parser.add_argument(
         "--gain",
-        type=float,
+        type=finite_float,
         default=1.4,
         help="Post-normalization gain (default: 1.4).",
     )
     parser.add_argument(
         "--attack-ms",
-        type=float,
+        type=finite_float,
         default=15.0,
         help="Envelope attack time in ms (default: 15).",
     )
     parser.add_argument(
         "--release-ms",
-        type=float,
+        type=finite_float,
         default=650.0,
         help="Envelope release time in ms (default: 650).",
     )
     parser.add_argument(
         "--baseline-ms",
-        type=float,
+        type=finite_float,
         default=1200.0,
         help="Moving baseline time in ms (default: 1200).",
     )
     parser.add_argument(
         "--decay-per-s",
-        type=float,
+        type=finite_float,
         default=2.0,
         help="Output decay constant per second (default: 2.0).",
     )
@@ -243,9 +252,11 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Print live stats to stderr (input/send rates, env, left/right RPM).",
     )
+    add_raw_input_args(parser)
     return parser.parse_args()
 
 
+@stream_command
 def main() -> int:
     args = parse_args()
     if args.send_hz <= 0:
@@ -258,23 +269,27 @@ def main() -> int:
         raise SystemExit("--beat-hold-ms must be >= 0")
 
     from lib.hardware import FanSpeedController
-    from lib.signal_stream import FloatSignalReader, StreamFormatError, is_tty_stdin
+    from lib.signal_stream import FloatSignalReader, is_tty_stdin
 
     if is_tty_stdin():
         raise SystemExit("fan-speed expects an MSIG1 stream on stdin")
 
+    # sudo re-execs this command with the same stdin file descriptor. Reading
+    # the header before re-exec would discard Python's buffered input.
+    if args.raw_input and (args.rate is None or args.rate <= 0):
+        raise SystemExit("--raw-input requires --rate with a positive sample rate")
     controller = FanSpeedController()
     if not controller.available:
         diag = controller.diagnostic
         if os.geteuid() != 0 and (
             diag.startswith("IOServiceOpen kr=") or diag.startswith("AppleSMC kr=")
         ):
-            require_root(__file__)
+            require_root(__file__, **APPLESMC_SUDO_ARGS)
         raise SystemExit(
             f"fan-speed control unavailable ({diag}; run as root on Apple Silicon)"
         )
     if controller.backend == "applesmc-iokit" and os.geteuid() != 0:
-        require_root(__file__)
+        require_root(__file__, **APPLESMC_SUDO_ARGS)
 
     limits = controller.limits()
     if limits is None:
@@ -306,11 +321,11 @@ def main() -> int:
     if map_mode == "auto":
         map_mode = "direct" if args.couple else "beat"
 
-    initial = controller.get()
+    attempted_write = False
 
     try:
-        reader = FloatSignalReader.from_stdin()
-    except (EOFError, StreamFormatError):
+        reader = FloatSignalReader.from_stdin(raw=args.raw_input, sample_rate=args.rate)
+    except EOFError:
         return 0
 
     follower = BeatFollower(
@@ -351,8 +366,7 @@ def main() -> int:
     last_target_r = floor_rpm
 
     def _stop(_sig: int, _frame: object) -> None:
-        nonlocal running
-        running = False
+        raise KeyboardInterrupt
 
     signal.signal(signal.SIGINT, _stop)
     signal.signal(signal.SIGTERM, _stop)
@@ -415,6 +429,7 @@ def main() -> int:
 
             now = time.monotonic()
             if now >= next_send_wall:
+                attempted_write = True
                 if not controller.set(last_target_l, last_target_r):
                     raise RuntimeError(
                         f"failed writing fan speed via backend ({controller.diagnostic})"
@@ -445,14 +460,13 @@ def main() -> int:
     except RuntimeError as exc:
         msg = str(exc)
         if os.geteuid() != 0 and "AppleSMC kr=" in msg:
-            require_root(__file__)
+            require_root(__file__, **APPLESMC_SUDO_ARGS)
         print(f"fan-speed: {exc}", file=sys.stderr)
         return 1
     finally:
-        if not args.no_restore:
-            if initial is not None:
-                _ = controller.set(initial[0], initial[1])
-            _ = controller.restore_auto()
+        # A failed write can already have switched one fan to manual mode.
+        if attempted_write and not args.no_restore and not controller.restore_auto():
+            raise SystemExit(f"fan-speed: failed to restore automatic control ({controller.diagnostic})")
 
     return 0
 

@@ -16,7 +16,7 @@ for _p in reversed((LIB_ROOT, REPO_ROOT)):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from lib.bootstrap import maybe_reexec_venv
+from lib.bootstrap import finite_float, maybe_reexec_venv
 
 maybe_reexec_venv(__file__)
 
@@ -37,7 +37,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--rate",
-        type=float,
+        type=finite_float,
         default=None,
         help="Capture sample rate in Hz (default: input device default).",
     )
@@ -47,6 +47,7 @@ def parse_args() -> argparse.Namespace:
         default=512,
         help="Audio callback block size in frames.",
     )
+    parser.add_argument("--raw-output", action="store_true", help="Write headerless little-endian float32 mono samples.")
     return parser.parse_args()
 
 
@@ -75,6 +76,8 @@ def resolve_input_rate(sd: object, requested: float | None, device: object) -> f
 
 def main() -> int:
     args = parse_args()
+    if args.block_size <= 0:
+        raise SystemExit("--block-size must be > 0")
 
     from lib.signal_stream import FloatSignalWriter
 
@@ -83,9 +86,11 @@ def main() -> int:
         return 0
 
     device = _parse_device_token(args.device)
-    rate = resolve_input_rate(sd, args.rate, device)
+    try:
+        rate = resolve_input_rate(sd, args.rate, device)
+    except (ValueError, sd.PortAudioError) as exc:
+        raise SystemExit(f"microphone: {exc}") from exc
     q: queue.Queue[np.ndarray] = queue.Queue(maxsize=32)
-    writer = FloatSignalWriter.to_stdout(sample_rate=rate)
 
     def callback(indata: np.ndarray, frames: int, _time: object, _status: object) -> None:
         if frames <= 0:
@@ -109,13 +114,16 @@ def main() -> int:
             channels=1,
             samplerate=rate,
             dtype="float32",
-            blocksize=max(1, int(args.block_size)),
+            blocksize=args.block_size,
             callback=callback,
         ):
+            writer = FloatSignalWriter.to_stdout(sample_rate=rate, raw=args.raw_output)
             while True:
                 chunk = q.get()
                 writer.write(chunk)
                 writer.flush()
+    except (ValueError, sd.PortAudioError) as exc:
+        raise SystemExit(f"microphone: {exc}") from exc
     except KeyboardInterrupt:
         return 0
     except BrokenPipeError:

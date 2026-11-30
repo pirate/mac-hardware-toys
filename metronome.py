@@ -20,9 +20,11 @@ for _p in reversed((LIB_ROOT, REPO_ROOT)):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from lib.bootstrap import maybe_reexec_venv
+from lib.bootstrap import finite_float, maybe_reexec_venv
 
 maybe_reexec_venv(__file__)
+
+from lib.signal_stream import stream_command, format_header
 
 DEFAULT_MIN_BPM = 90.0
 DEFAULT_MAX_BPM = 170.0
@@ -83,7 +85,7 @@ class PulseSynth:
             return 0.0
         env = math.exp(-float(self.pulse_phase) / self.decay_denom)
         ang = 2.0 * math.pi * self.tone_hz * (self.pulse_phase / self.fs)
-        v = self.pulse_amp * env * math.sin(ang)
+        v = self.pulse_amp * env * (1.0 if self.pulse_frames == 1 else math.sin(ang))
         self.pulse_left -= 1
         self.pulse_phase += 1
         return v
@@ -412,18 +414,18 @@ def parse_args() -> argparse.Namespace:
             "and followed in real time (low-rate sensor streams are auto-tuned)."
         )
     )
-    p.add_argument("bpm", nargs="?", type=float, default=None, help="Fixed BPM (> 0). Optional.")
-    p.add_argument("--rate", type=float, default=44100.0, help="Output sample rate in Hz (fixed mode).")
-    p.add_argument("--pulse-ms", type=float, default=35.0, help="Pulse duration in milliseconds.")
-    p.add_argument("--tone-hz", type=float, default=1200.0, help="Pulse tone frequency in Hz.")
-    p.add_argument("--level", type=float, default=0.8, help="Base pulse amplitude (0..1).")
+    p.add_argument("bpm", nargs="?", type=finite_float, default=None, help="Fixed BPM (> 0). Optional.")
+    p.add_argument("--rate", type=finite_float, default=None, help="Fixed-mode rate (default: 44100 Hz), or raw input rate in follow mode.")
+    p.add_argument("--pulse-ms", type=finite_float, default=35.0, help="Pulse duration in milliseconds.")
+    p.add_argument("--tone-hz", type=finite_float, default=1200.0, help="Pulse tone frequency in Hz.")
+    p.add_argument("--level", type=finite_float, default=0.8, help="Base pulse amplitude (0..1).")
     p.add_argument(
         "--accent-every",
         type=int,
         default=4,
         help="Accent every N beats (set 1 for all beats, <=0 to disable).",
     )
-    p.add_argument("--accent-gain", type=float, default=1.35, help="Accent amplitude multiplier.")
+    p.add_argument("--accent-gain", type=finite_float, default=1.35, help="Accent amplitude multiplier.")
     p.add_argument("--block-size", type=int, default=512, help="Frames per emitted chunk.")
     p.add_argument(
         "--count",
@@ -431,29 +433,29 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Emit exactly N pulses then exit 0 (default: unlimited).",
     )
-    p.add_argument("--min-bpm", type=float, default=DEFAULT_MIN_BPM, help="Auto mode minimum BPM.")
-    p.add_argument("--max-bpm", type=float, default=DEFAULT_MAX_BPM, help="Auto mode maximum BPM.")
+    p.add_argument("--min-bpm", type=finite_float, default=DEFAULT_MIN_BPM, help="Auto mode minimum BPM.")
+    p.add_argument("--max-bpm", type=finite_float, default=DEFAULT_MAX_BPM, help="Auto mode maximum BPM.")
     p.add_argument(
         "--lock-seconds",
-        type=float,
+        type=finite_float,
         default=DEFAULT_LOCK_SECONDS,
         help="Hold silent for at least N seconds while acquiring lock in follow mode.",
     )
     p.add_argument(
         "--detect-low-hz",
-        type=float,
+        type=finite_float,
         default=DEFAULT_DETECT_LOW_HZ,
         help="Beat detector high-pass cutoff (Hz). Raise to ignore rumble.",
     )
     p.add_argument(
         "--detect-high-hz",
-        type=float,
+        type=finite_float,
         default=DEFAULT_DETECT_HIGH_HZ,
         help="Beat detector low-pass cutoff (Hz). Lower to ignore click/tone bleed.",
     )
     p.add_argument(
         "--self-echo-ms",
-        type=float,
+        type=finite_float,
         default=180.0,
         help="Ignore onset candidates for N ms after each metronome click (anti-feedback).",
     )
@@ -463,12 +465,13 @@ def parse_args() -> argparse.Namespace:
         help="Follow BPM from stdin even when [bpm] is provided (uses bpm as initial seed).",
     )
     p.add_argument("--debug", action="store_true", help="Print BPM tracking debug lines to stderr.")
-    p.add_argument("--raw", action="store_true", help="Emit raw float32 without MSIG1 header.")
+    p.add_argument("--raw-input", action="store_true", help="Read headerless float32 mono samples (requires --rate).")
+    p.add_argument("--raw-output", action="store_true", help="Write raw float32 output in either mode.")
     return p.parse_args()
 
 
 def run_fixed(args: argparse.Namespace) -> int:
-    fs = float(args.rate)
+    fs = float(args.rate if args.rate is not None else 44100)
     samples_per_beat = fs * 60.0 / float(args.bpm)
     max_pulses = int(args.count) if args.count is not None else None
 
@@ -481,8 +484,8 @@ def run_fixed(args: argparse.Namespace) -> int:
         accent_gain=float(args.accent_gain),
     )
 
-    if not args.raw:
-        sys.stdout.buffer.write(f"MSIG1 {int(round(fs))}\n".encode("ascii"))
+    if not args.raw_output:
+        sys.stdout.buffer.write(format_header(fs))
         sys.stdout.buffer.flush()
 
     running = True
@@ -521,7 +524,9 @@ def run_fixed(args: argparse.Namespace) -> int:
             target_t = target_t0 + (sample_index / fs)
             sleep_s = target_t - time.monotonic()
             if sleep_s > 0:
-                time.sleep(min(sleep_s, 0.05))
+                while running and sleep_s > 0:
+                    time.sleep(min(sleep_s, 0.05))
+                    sleep_s = target_t - time.monotonic()
 
     except BrokenPipeError:
         return 0
@@ -533,7 +538,7 @@ def run_follow(args: argparse.Namespace) -> int:
     from lib.signal_stream import FloatSignalReader, StreamFormatError
 
     try:
-        reader = FloatSignalReader.from_stdin()
+        reader = FloatSignalReader.from_stdin(raw=args.raw_input, sample_rate=args.rate)
     except EOFError:
         return 0
     except StreamFormatError as exc:
@@ -579,15 +584,14 @@ def run_follow(args: argparse.Namespace) -> int:
         detect_high_hz=detect_high_hz,
     )
 
-    if not args.raw:
-        sys.stdout.buffer.write(f"MSIG1 {int(round(fs))}\n".encode("ascii"))
+    if not args.raw_output:
+        sys.stdout.buffer.write(format_header(fs))
         sys.stdout.buffer.flush()
 
     running = True
 
     def _stop(_sig: int, _frame: object) -> None:
-        nonlocal running
-        running = False
+        raise KeyboardInterrupt
 
     signal.signal(signal.SIGINT, _stop)
     signal.signal(signal.SIGTERM, _stop)
@@ -873,10 +877,11 @@ def run_follow(args: argparse.Namespace) -> int:
     return 0
 
 
+@stream_command
 def main() -> int:
     args = parse_args()
 
-    if args.rate <= 0:
+    if args.rate is not None and args.rate <= 0:
         raise SystemExit("--rate must be > 0")
     if args.pulse_ms <= 0:
         raise SystemExit("--pulse-ms must be > 0")
@@ -896,7 +901,7 @@ def main() -> int:
     stdin_piped = not os.isatty(sys.stdin.fileno())
 
     # Follow mode when explicitly requested, or when stdin is piped and bpm is omitted.
-    if args.follow or (stdin_piped and args.bpm is None):
+    if args.follow or args.raw_input or (stdin_piped and args.bpm is None):
         return run_follow(args)
 
     if args.bpm is None:

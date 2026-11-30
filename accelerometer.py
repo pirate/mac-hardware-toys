@@ -20,7 +20,7 @@ for _p in reversed((LIB_ROOT, REPO_ROOT)):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from lib.bootstrap import maybe_reexec_venv, require_root
+from lib.bootstrap import finite_float, maybe_reexec_venv, require_root
 
 maybe_reexec_venv(__file__)
 
@@ -87,7 +87,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--rate",
-        type=float,
+        type=finite_float,
         default=800.0,
         help="Target output sample rate in Hz (0 < rate <= 800).",
     )
@@ -98,7 +98,7 @@ def parse_args() -> argparse.Namespace:
         help="Axis to output as mono signal (default: mag).",
     )
     parser.add_argument(
-        "--raw",
+        "--raw-output",
         action="store_true",
         help="Emit raw float32 payload without MSIG1 header.",
     )
@@ -116,7 +116,8 @@ def extract_axis(samples: list[tuple[float, float, float]], axis: str) -> list[f
 
 
 def write_header(sample_rate: float) -> None:
-    payload = f"MSIG1 {int(round(sample_rate))}\n".encode("ascii")
+    from lib.signal_stream import format_header
+    payload = format_header(sample_rate)
     _write_all(payload)
 
 
@@ -143,12 +144,18 @@ def main() -> int:
     if args.rate <= 0 or args.rate > NATIVE_RATE_HZ:
         raise SystemExit("--rate must satisfy: 0 < rate <= 800")
 
-    require_root(__file__)
+    require_root(
+        __file__,
+        sudo_calls=(
+            ("IOKit", "IORegistryEntrySetCFProperty"),
+            ("IOKit", "IOHIDDeviceOpen"),
+        ),
+    )
     _debug("root ok")
 
     # Emit stream metadata before lower-level sensor setup so downstream
     # pipeline tools can validate format immediately.
-    if not args.raw:
+    if not args.raw_output:
         try:
             write_header(float(args.rate))
         except BrokenPipeError:

@@ -14,7 +14,7 @@ for _p in reversed((LIB_ROOT, REPO_ROOT)):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from lib.bootstrap import maybe_reexec_venv
+from lib.bootstrap import finite_float, maybe_reexec_venv
 
 maybe_reexec_venv(__file__)
 
@@ -24,19 +24,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         description="Map MSIG1 signal strength to Force Touch trackpad vibration, or pulse without stdin."
     )
     parser.add_argument("--pulse", type=int, help="Ignore stdin and vibrate N times.")
-    parser.add_argument("--on-time", type=float, default=0.2, help="Seconds on per pulse (default: 0.2).")
-    parser.add_argument("--off-time", type=float, default=0.2, help="Seconds between pulses (default: 0.2).")
-    parser.add_argument("--frequency", type=float, default=200.0, help="Vibration carrier frequency, 100..4000 Hz (default: 200).")
-    parser.add_argument("--level", type=float, default=1.0, help="Maximum vibration strength, 0..1 (default: 1).")
-    parser.add_argument("--gain", type=float, default=1.0, help="Input RMS gain before clipping to 0..1 (default: 1).")
-    parser.add_argument("--send-hz", type=float, default=50.0, help="Vibration update rate, 10..200 Hz (default: 50).")
-    parser.add_argument("--raw", action="store_true", help="Read raw little-endian float32 input (requires --rate).")
-    parser.add_argument("--rate", type=float, help="Sample rate in Hz for --raw input.")
+    parser.add_argument("--on-time", type=finite_float, default=0.2, help="Seconds on per pulse (default: 0.2).")
+    parser.add_argument("--off-time", type=finite_float, default=0.2, help="Seconds between pulses (default: 0.2).")
+    parser.add_argument("--frequency", type=finite_float, default=200.0, help="Vibration carrier frequency, 100..4000 Hz (default: 200).")
+    parser.add_argument("--level", type=finite_float, default=1.0, help="Maximum vibration strength, 0..1 (default: 1).")
+    parser.add_argument("--gain", type=finite_float, default=1.0, help="Input RMS gain before clipping to 0..1 (default: 1).")
+    parser.add_argument("--send-hz", type=finite_float, default=50.0, help="Vibration update rate, 10..200 Hz (default: 50).")
+    parser.add_argument("--raw-input", action="store_true", help="Read raw little-endian float32 input (requires --rate).")
+    parser.add_argument("--rate", type=finite_float, help="Sample rate in Hz for raw input.")
     args = parser.parse_args(argv)
-    for name in ("on_time", "off_time", "frequency", "level", "gain", "send_hz", "rate"):
-        value = getattr(args, name)
-        if value is not None and not math.isfinite(value):
-            parser.error(f"--{name.replace('_', '-')} must be finite")
     if args.pulse is not None and args.pulse < 0:
         parser.error("--pulse must be >= 0")
     if args.on_time < 0 or args.off_time < 0:
@@ -51,8 +47,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("--send-hz must be between 10 and 200 Hz")
     if args.rate is not None and args.rate <= 0:
         parser.error("--rate must be > 0")
-    if args.raw and args.rate is None:
-        parser.error("--raw requires --rate")
+    if args.raw_input and args.rate is None:
+        parser.error("--raw-input requires --rate")
     return args
 
 
@@ -88,7 +84,7 @@ def main() -> int:
             if is_tty_stdin():
                 raise ValueError("expects an MSIG1 stream on stdin, or use --pulse N")
             try:
-                reader = FloatSignalReader.from_stdin(raw=args.raw, sample_rate=args.rate)
+                reader = FloatSignalReader.from_stdin(raw=args.raw_input, sample_rate=args.rate)
             except EOFError:
                 return 0
             if not math.isfinite(reader.sample_rate) or reader.sample_rate <= 0:
@@ -106,9 +102,12 @@ def main() -> int:
                     level = min(1.0, rms * args.gain) * args.level
                     deadline = play_for(controller, args, level, duration, deadline)
         return 0
+    except StreamFormatError as exc:
+        print(f"{sys.argv[0].split('/')[-1]}: {exc}", file=sys.stderr)
+        return 2
     except KeyboardInterrupt:
         return 0
-    except (RuntimeError, StreamFormatError, ValueError, OSError) as exc:
+    except (RuntimeError, ValueError, OSError) as exc:
         print(f"trackpad-vibration: {exc}", file=sys.stderr)
         return 1
     finally:

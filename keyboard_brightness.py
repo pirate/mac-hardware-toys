@@ -9,6 +9,7 @@ import signal
 import subprocess
 import sys
 import time
+import tempfile
 from pathlib import Path
 
 COMMAND_DIR = Path(__file__).resolve().parent
@@ -22,12 +23,14 @@ for _p in reversed((LIB_ROOT, PROJECT_ROOT)):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from lib.bootstrap import maybe_reexec_venv
+from lib.bootstrap import finite_float, maybe_reexec_venv
 
 maybe_reexec_venv(__file__)
 
+from lib.signal_stream import stream_command, add_raw_input_args
 
-HOLDER_PIDFILE = Path("/tmp/apple-hardware-keyboard-brightness-set.pid")
+
+HOLDER_PIDFILE = Path(tempfile.gettempdir()) / f"mac-hardware-toys-keyboard-brightness-{os.getuid()}.pid"
 
 
 def _read_holder_pid() -> int | None:
@@ -41,18 +44,25 @@ def _read_holder_pid() -> int | None:
 
 
 def _holder_running(pid: int) -> bool:
-    if pid <= 0:
+    if pid <= 1:
         return False
     try:
-        os.kill(pid, 0)
-        return True
+        # PIDs can be reused after a crash or reboot. Only stop a holder
+        # whose command line and user still match this CLI.
+        result = subprocess.run(
+            ["/bin/ps", "-p", str(pid), "-o", "uid=", "-o", "command="],
+            capture_output=True, text=True, check=False,
+        )
+        fields = result.stdout.strip().split(None, 1)
+        return (len(fields) == 2 and fields[0] == str(os.geteuid())
+                and f"{Path(__file__).resolve()} --_hold-level " in fields[1])
     except OSError:
         return False
 
 
 def _stop_holder() -> None:
     pid = _read_holder_pid()
-    if pid is None:
+    if pid is None or not _holder_running(pid):
         try:
             HOLDER_PIDFILE.unlink()
         except Exception:
@@ -186,7 +196,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--send-hz",
-        type=float,
+        type=finite_float,
         default=30.0,
         help="Maximum KBPulse update rate in Hz.",
     )
@@ -198,31 +208,31 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--gain",
-        type=float,
+        type=finite_float,
         default=1.4,
         help="Post-normalization gain (default: 1.4).",
     )
     parser.add_argument(
         "--attack-ms",
-        type=float,
+        type=finite_float,
         default=12.0,
         help="Envelope attack time in ms (default: 12).",
     )
     parser.add_argument(
         "--release-ms",
-        type=float,
+        type=finite_float,
         default=220.0,
         help="Envelope release time in ms (default: 220).",
     )
     parser.add_argument(
         "--baseline-ms",
-        type=float,
+        type=finite_float,
         default=800.0,
         help="Moving baseline time in ms (default: 800).",
     )
     parser.add_argument(
         "--decay-per-s",
-        type=float,
+        type=finite_float,
         default=8.0,
         help="Output decay constant per second (default: 8.0).",
     )
@@ -244,32 +254,34 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--on-time",
-        type=float,
+        type=finite_float,
         default=1.2,
         help="Seconds to stay on per pulse (default: 1.2).",
     )
     parser.add_argument(
         "--off-time",
-        type=float,
+        type=finite_float,
         default=5.5,
         help="Seconds to stay off per pulse (default: 5.5).",
     )
     parser.add_argument(
         "--set",
         dest="set_percent",
-        type=float,
+        type=finite_float,
         default=None,
         help="Set keyboard brightness percent (0..100). With --pulse this is pulse max.",
     )
     parser.add_argument(
         "--_hold-level",
-        type=float,
+        type=finite_float,
         default=None,
         help=argparse.SUPPRESS,
     )
+    add_raw_input_args(parser)
     return parser.parse_args()
 
 
+@stream_command
 def main() -> int:
     args = parse_args()
     if args.send_hz <= 0:
@@ -284,7 +296,7 @@ def main() -> int:
         raise SystemExit("--set must be between 0 and 100")
 
     from lib.hardware import launch_kbpulse_stdin, send_kbpulse_level, stop_kbpulse
-    from lib.signal_stream import FloatSignalReader, StreamFormatError, is_tty_stdin
+    from lib.signal_stream import FloatSignalReader, is_tty_stdin
 
     if args._hold_level is not None:
         level = max(0.0, min(1.0, float(args._hold_level)))
@@ -365,7 +377,12 @@ def main() -> int:
                     start_new_session=True,
                     close_fds=True,
                 )
-                HOLDER_PIDFILE.write_text(str(child.pid), encoding="utf-8")
+                with tempfile.NamedTemporaryFile(mode="w", dir=HOLDER_PIDFILE.parent, delete=False) as f:
+                    f.write(str(child.pid))
+                try:
+                    os.replace(f.name, HOLDER_PIDFILE)
+                finally:
+                    Path(f.name).unlink(missing_ok=True)
             except Exception as exc:
                 raise SystemExit(f"failed to start keyboard brightness holder: {exc}") from exc
             return 0
@@ -404,14 +421,15 @@ def main() -> int:
         finally:
             stop_kbpulse(proc, fade_ms=max(0, int(args.fade_ms)), reset=False)
 
-    _stop_holder()
     if is_tty_stdin():
         raise SystemExit("keyboard-brightness expects an MSIG1 stream on stdin")
 
     try:
-        reader = FloatSignalReader.from_stdin()
-    except (EOFError, StreamFormatError):
+        reader = FloatSignalReader.from_stdin(raw=args.raw_input, sample_rate=args.rate)
+    except EOFError:
         return 0
+    _stop_holder()
+
     follower = BeatFollower(
         sample_rate=float(reader.sample_rate),
         attack_ms=float(args.attack_ms),
@@ -441,8 +459,7 @@ def main() -> int:
     last_level = 0.0
 
     def _stop(_sig: int, _frame: object) -> None:
-        nonlocal running
-        running = False
+        raise KeyboardInterrupt
 
     signal.signal(signal.SIGINT, _stop)
     signal.signal(signal.SIGTERM, _stop)

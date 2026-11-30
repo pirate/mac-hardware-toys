@@ -20,9 +20,11 @@ for _p in reversed((LIB_ROOT, ROOT)):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from lib.bootstrap import maybe_reexec_venv
+from lib.bootstrap import finite_float, maybe_reexec_venv
 
 maybe_reexec_venv(__file__)
+
+from lib.signal_stream import add_raw_input_args, stream_command
 
 RST = "\x1b[0m"
 BOLD = "\x1b[1m"
@@ -52,19 +54,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--fps",
-        type=float,
+        type=finite_float,
         default=20.0,
         help="UI refresh rate (default: 20).",
     )
     p.add_argument(
         "--window-seconds",
-        type=float,
+        type=finite_float,
         default=5.0,
         help="Visible waveform duration in seconds (default: 5).",
     )
     p.add_argument(
         "--fft-window-seconds",
-        type=float,
+        type=finite_float,
         default=0.25,
         help="FFT analysis window in seconds (default: 0.25, clamped to 256-4096 samples).",
     )
@@ -76,19 +78,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--spec-scroll-hz",
-        type=float,
+        type=finite_float,
         default=6.0,
         help="Spectrogram scroll speed in columns/sec (default: 6).",
     )
     p.add_argument(
         "--spec-min-hz",
-        type=float,
+        type=finite_float,
         default=20.0,
         help="Spectrogram low frequency bound in Hz (default: 20).",
     )
     p.add_argument(
         "--spec-max-hz",
-        type=float,
+        type=finite_float,
         default=10000.0,
         help="Spectrogram high frequency bound in Hz (default: 10000).",
     )
@@ -99,7 +101,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--dc-cut-hz",
-        type=float,
+        type=finite_float,
         default=0.8,
         help="DC-block high-pass corner frequency in Hz (default: 0.8).",
     )
@@ -109,17 +111,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Read size in bytes (auto by sample rate if omitted).",
     )
-    p.add_argument(
-        "--raw",
-        action="store_true",
-        help="Read raw float32 input instead of MSIG1 header.",
-    )
-    p.add_argument(
-        "--rate",
-        type=float,
-        default=None,
-        help="Input sample rate Hz (required with --raw).",
-    )
+    add_raw_input_args(p)
     return p
 
 
@@ -132,6 +124,8 @@ def _vlen(s: str) -> int:
 
 
 def _line(content: str, width: int) -> str:
+    if _vlen(content) > width:
+        content = _ANSI_RE.sub("", content)[:width]
     pad = max(0, width - _vlen(content))
     return f"{DIM}│{RST}{content}{' ' * pad}{DIM}│{RST}"
 
@@ -702,14 +696,14 @@ class LiveStats:
 
 
 def render(*, state: LiveStats, first_frame: bool) -> bool:
-    term_w = max(72, shutil.get_terminal_size(fallback=(100, 30)).columns)
+    term_w = max(12, shutil.get_terminal_size(fallback=(100, 30)).columns)
     W = term_w - 2  # inside width of the box
     GW = W - 4
 
     lines: list[str] = []
     a = lines.append
 
-    top_label = " SIGNAL VISUALIZER "
+    top_label = " SIGNAL VISUALIZER "[:W - 1]
     top_bar = "─" * max(0, W - len(top_label) - 1)
     a(f"{DIM}┌─{top_label}{top_bar}┐{RST}")
 
@@ -721,7 +715,7 @@ def render(*, state: LiveStats, first_frame: bool) -> bool:
     )
     hdr = (
         f" {DIM}{elapsed:>7.1f}s{RST}  "
-        f"{BWHT}{state.fs:>.0f}{RST} Hz  "
+        f"{BWHT}{state.fs:g}{RST} Hz  "
         f"Beat:{bpm_txt}"
     )
     a(_line(hdr, W))
@@ -839,6 +833,11 @@ def render(*, state: LiveStats, first_frame: bool) -> bool:
     a(_line(f" {DIM}ctrl+c to quit{RST}", W))
     a(f"{DIM}└{'─' * W}┘{RST}")
 
+    if term_w < 72:
+        # The FFT table needs a wide terminal; a narrow one still has room
+        # for the waveform, elapsed time and a level reading.
+        lines = [lines[0], _line(hdr, W), _line(_sparkline(_downsample(wd, GW), GW) if wd else "", W),
+                 _line(f" rms {state.latest_rms:.5f}", W), lines[-1]]
     screen = "\n".join(lines)
     prefix = (CLEAR + HIDE_CURSOR) if first_frame else HOME
     sys.stdout.write(prefix + screen)
@@ -846,6 +845,7 @@ def render(*, state: LiveStats, first_frame: bool) -> bool:
     return False
 
 
+@stream_command
 def main() -> int:
     args = build_parser().parse_args()
 
@@ -884,7 +884,7 @@ def main() -> int:
         return 2
 
     # Avoid looking "frozen" when upstream never emits an MSIG1 header.
-    if not os.isatty(sys.stdin.fileno()):
+    if not args.raw_input and not os.isatty(sys.stdin.fileno()):
         print(
             "visualizer: waiting for upstream stream header (MSIG1)...",
             file=sys.stderr,
@@ -892,7 +892,7 @@ def main() -> int:
         )
 
     try:
-        reader = FloatSignalReader.from_stdin(raw=args.raw, sample_rate=args.rate)
+        reader = FloatSignalReader.from_stdin(raw=args.raw_input, sample_rate=args.rate)
     except EOFError:
         return 0
     except StreamFormatError as exc:

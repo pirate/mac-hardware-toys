@@ -48,7 +48,6 @@ def main() -> int:
         tone_config_from_args,
     )
 
-    require_root(__file__)
     tone = tone_config_from_args(args)
 
     def parse_report(_ts: float, report: bytes) -> SensorFrame | None:
@@ -69,6 +68,7 @@ def main() -> int:
             },
         )
 
+    require_root(__file__)
     stream = SPUReportStream(usage_page=0xFF00, usage=0x0004)
     return run_sensor_source(
         sensor_name="ambient-light",
@@ -76,6 +76,7 @@ def main() -> int:
         parse_report=parse_report,
         tone=tone,
         json_mode=bool(args.json),
+        raw=args.raw_output,
     )
 
 

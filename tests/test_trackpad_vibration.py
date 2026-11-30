@@ -11,7 +11,7 @@ import numpy as np
 os.environ["MSIG_SKIP_REEXEC"] = "1"
 
 import trackpad_vibration as command
-from lib.signal_stream import FloatSignalReader
+from lib.signal_stream import FloatSignalReader, StreamFormatError
 from lib.trackpad import TrackpadController
 
 
@@ -95,7 +95,7 @@ class CommandTests(unittest.TestCase):
 
     def test_truncated_sample_rejected(self):
         reader = FloatSignalReader(io.BytesIO(b"\x00\x00\x00"), 100, bytearray())
-        with self.assertRaisesRegex(ValueError, "truncated"):
+        with self.assertRaisesRegex(StreamFormatError, "truncated"):
             list(reader.iter_rms(50))
 
     def test_low_rate_input_uses_bounded_bursts(self):
@@ -107,7 +107,7 @@ class CommandTests(unittest.TestCase):
     def test_rejects_invalid_options_before_hardware_access(self):
         for argv in (["--pulse=-1"], ["--level=2"], ["--frequency=0"],
                      ["--on-time=-1"], ["--off-time=inf"], ["--gain=nan"],
-                     ["--send-hz=0"], ["--raw"], ["--raw", "--rate=0"]):
+                     ["--send-hz=0"], ["--raw-input"], ["--raw-input", "--rate=0"]):
             with self.subTest(argv=argv), patch("sys.stderr", new=io.StringIO()):
                 with self.assertRaises(SystemExit) as error:
                     command.parse_args(argv)

@@ -15,9 +15,11 @@ for _p in reversed((LIB_ROOT, REPO_ROOT)):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from lib.bootstrap import maybe_reexec_venv
+from lib.bootstrap import finite_float, maybe_reexec_venv
 
 maybe_reexec_venv(__file__)
+
+from lib.signal_stream import stream_command, add_raw_input_args
 
 
 class BeatFollower:
@@ -77,49 +79,49 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--send-hz",
-        type=float,
+        type=finite_float,
         default=20.0,
         help="Maximum display brightness update rate in Hz.",
     )
     parser.add_argument(
         "--min-level",
-        type=float,
+        type=finite_float,
         default=0.08,
         help="Minimum output brightness level (0..1).",
     )
     parser.add_argument(
         "--max-level",
-        type=float,
+        type=finite_float,
         default=1.0,
         help="Maximum output brightness level (0..1).",
     )
     parser.add_argument(
         "--gain",
-        type=float,
+        type=finite_float,
         default=1.4,
         help="Post-normalization gain (default: 1.4).",
     )
     parser.add_argument(
         "--attack-ms",
-        type=float,
+        type=finite_float,
         default=12.0,
         help="Envelope attack time in ms (default: 12).",
     )
     parser.add_argument(
         "--release-ms",
-        type=float,
+        type=finite_float,
         default=260.0,
         help="Envelope release time in ms (default: 260).",
     )
     parser.add_argument(
         "--baseline-ms",
-        type=float,
+        type=finite_float,
         default=900.0,
         help="Moving baseline time in ms (default: 900).",
     )
     parser.add_argument(
         "--decay-per-s",
-        type=float,
+        type=finite_float,
         default=6.0,
         help="Output decay constant per second (default: 6.0).",
     )
@@ -141,23 +143,24 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--on-time",
-        type=float,
+        type=finite_float,
         default=1.2,
         help="Seconds to stay on per pulse (default: 1.2).",
     )
     parser.add_argument(
         "--off-time",
-        type=float,
+        type=finite_float,
         default=5.5,
         help="Seconds to stay off per pulse (default: 5.5).",
     )
     parser.add_argument(
         "--set",
         dest="set_percent",
-        type=float,
+        type=finite_float,
         default=None,
         help="Set brightness percent (0..100). With --pulse this is pulse max.",
     )
+    add_raw_input_args(parser)
     return parser.parse_args()
 
 
@@ -165,6 +168,7 @@ def clamp01(value: float) -> float:
     return max(0.0, min(1.0, float(value)))
 
 
+@stream_command
 def main() -> int:
     args = parse_args()
     if args.send_hz <= 0:
@@ -179,16 +183,28 @@ def main() -> int:
         raise SystemExit("--set must be between 0 and 100")
 
     from lib.hardware import DisplayBrightnessController
-    from lib.signal_stream import FloatSignalReader, StreamFormatError, is_tty_stdin
+    from lib.signal_stream import FloatSignalReader, is_tty_stdin
 
     lo = clamp01(args.min_level)
     hi = clamp01(args.max_level)
     if hi < lo:
         lo, hi = hi, lo
 
+    if args.pulse is None and args.set_percent is None:
+        if is_tty_stdin():
+            raise SystemExit("screen-brightness expects an MSIG1 stream on stdin")
+        try:
+            reader = FloatSignalReader.from_stdin(raw=args.raw_input, sample_rate=args.rate)
+        except EOFError:
+            return 0
+
     controller = DisplayBrightnessController()
     if not controller.available:
         raise SystemExit("display brightness control is unavailable on this system")
+
+    def set_level(level: float) -> None:
+        if not controller.set(level):
+            raise SystemExit("screen-brightness: display rejected the brightness setting")
 
     control_mode = (args.pulse is not None) or (args.set_percent is not None)
     if control_mode:
@@ -213,8 +229,7 @@ def main() -> int:
                 time.sleep(min(0.05, end_t - now))
 
         if args.pulse is None:
-            if not controller.set(target_level):
-                return 1
+            set_level(target_level)
             return 0
 
         initial_level = controller.get()
@@ -223,24 +238,18 @@ def main() -> int:
             for i in range(count):
                 if not running:
                     break
-                _ = controller.set(target_level)
+                set_level(target_level)
                 _sleep_while_running(float(args.on_time))
-                _ = controller.set(0.0)
+                set_level(0.0)
                 if i < (count - 1):
                     _sleep_while_running(float(args.off_time))
             return 0
         finally:
             if not args.no_restore and initial_level is not None:
-                _ = controller.set(initial_level)
+                set_level(initial_level)
 
-    if is_tty_stdin():
-        raise SystemExit("screen-brightness expects an MSIG1 stream on stdin")
 
     initial_level = controller.get()
-    try:
-        reader = FloatSignalReader.from_stdin()
-    except (EOFError, StreamFormatError):
-        return 0
     follower = BeatFollower(
         sample_rate=float(reader.sample_rate),
         attack_ms=float(args.attack_ms),
@@ -263,8 +272,7 @@ def main() -> int:
     last_level = 0.0
 
     def _stop(_sig: int, _frame: object) -> None:
-        nonlocal running
-        running = False
+        raise KeyboardInterrupt
 
     signal.signal(signal.SIGINT, _stop)
     signal.signal(signal.SIGTERM, _stop)
@@ -286,9 +294,9 @@ def main() -> int:
                         or target <= lo + 0.02
                         or last_sent <= lo + 0.02
                     ):
-                        if controller.set(target):
-                            last_sent = target
-                            sends += 1
+                        set_level(target)
+                        last_sent = target
+                        sends += 1
                     next_send = clock + send_dt
             if args.debug:
                 now = time.monotonic()
@@ -306,7 +314,7 @@ def main() -> int:
                     last_debug = now
     finally:
         if not args.no_restore and initial_level is not None:
-            _ = controller.set(initial_level)
+            set_level(initial_level)
 
     return 0
 

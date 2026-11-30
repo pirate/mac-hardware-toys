@@ -287,6 +287,7 @@ def sensor_worker(shm_name, restart_count, decimate=8, gyro_shm_name=None,
     it2 = ctypes.c_uint()
     _iokit.IOServiceGetMatchingServices(0, matching, ctypes.byref(it2))
     gc_roots = []
+    opened_usages = set()
     while True:
         svc = _iokit.IOIteratorNext(it2.value)
         if not svc:
@@ -311,11 +312,15 @@ def sensor_worker(shm_name, restart_count, decimate=8, gyro_shm_name=None,
                 if kr == 0:
                     rb = (ctypes.c_uint8 * REPORT_BUF_SZ)()
                     gc_roots.append(rb)
+                    opened_usages.add(u)
                     _iokit.IOHIDDeviceRegisterInputReportCallback(
                         hid, rb, REPORT_BUF_SZ, cb, None)
                     _iokit.IOHIDDeviceScheduleWithRunLoop(
                         hid, _cf.CFRunLoopGetCurrent(), kCFRunLoopDefaultMode)
         _iokit.IOObjectRelease(svc)
+
+    if USAGE_ACCEL not in opened_usages or (gyro_shm_name and USAGE_GYRO not in opened_usages):
+        raise SystemExit("could not open the requested Apple SPU motion sensor")
 
     gc_roots.extend([accel_cb_ref, gyro_cb_ref, als_cb_ref, lid_cb_ref])
 

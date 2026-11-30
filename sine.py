@@ -15,7 +15,7 @@ for _p in reversed((LIB_ROOT, REPO_ROOT)):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from lib.bootstrap import maybe_reexec_venv
+from lib.bootstrap import finite_float, maybe_reexec_venv
 
 maybe_reexec_venv(__file__)
 
@@ -26,18 +26,18 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "frequency_hz",
-        type=float,
+        type=finite_float,
         help="Sine frequency in Hz.",
     )
     parser.add_argument(
         "--rate",
-        type=float,
+        type=finite_float,
         default=48000.0,
         help="Output sample rate in Hz (default: 48000).",
     )
     parser.add_argument(
         "--amp",
-        type=float,
+        type=finite_float,
         default=0.2,
         help="Sine amplitude (default: 0.2).",
     )
@@ -49,12 +49,12 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--seconds",
-        type=float,
+        type=finite_float,
         default=None,
         help="Optional finite duration in seconds (default: run until interrupted).",
     )
     parser.add_argument(
-        "--raw",
+        "--raw-output",
         action="store_true",
         help="Write raw float32 payload without MSIG1 header.",
     )
@@ -78,7 +78,7 @@ def main() -> int:
     from lib.signal_stream import FloatSignalWriter, install_sigpipe_default
 
     install_sigpipe_default()
-    writer = FloatSignalWriter.to_stdout(sample_rate=float(args.rate), raw=args.raw)
+    writer = FloatSignalWriter.to_stdout(sample_rate=float(args.rate), raw=args.raw_output)
 
     rate = float(args.rate)
     amp = float(args.amp)
