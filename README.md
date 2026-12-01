@@ -6,7 +6,9 @@ Modern MacBook Pros are full of interesting hardware: lid-angle and ambient-ligh
 
 This repo exposes that hardware as small, fast, composable Unix CLIs backed by Apple’s private APIs.
 
-[Play with the interactive patch bay](https://pirate.github.io/mac-hardware-toys/).
+<img width="1490" height="407" alt="Screenshot 2026-11-30 at 11 11 50 AM" src="https://github.com/user-attachments/assets/9b476780-db55-4e1b-ad75-2bed27b3c899" />
+
+[Play with the interactive site](https://pirate.github.io/mac-hardware-toys/).
 
 * **Sensors**
 
