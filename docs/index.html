@@ -3,8 +3,27 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#080808">
-<meta name="description" content="Play Mac Hardware Toys in your browser. Patch sensors, processors and hardware outputs into a live mono signal.">
-<title>Mac Hardware Toys — Interactive playground</title>
+
+  <title>Mac Hardware Toys — Apple silicon sensors and a live patch bay</title>
+  <meta name="description" content="Patch Apple silicon sensors, audio effects, lights, and haptics into a live signal. Play the Mac Hardware Toys patch bay or install its pipeable macOS commands.">
+  <meta name="author" content="Nick Sweeting">
+  <link rel="canonical" href="https://pirate.github.io/mac-hardware-toys/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Mac Hardware Toys">
+  <meta property="og:title" content="Mac Hardware Toys — Apple silicon sensors and a live patch bay">
+  <meta property="og:url" content="https://pirate.github.io/mac-hardware-toys/">
+  <meta property="og:description" content="Patch Apple silicon sensors, audio effects, lights, and haptics into a live signal. Play the Mac Hardware Toys patch bay or install its pipeable macOS commands.">
+  <meta property="og:image" content="https://pirate.github.io/mac-hardware-toys/share.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Mac Hardware Toys patch bay with its live waveform and hardware diagram">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Mac Hardware Toys — Apple silicon sensors and a live patch bay">
+  <meta name="twitter:description" content="Patch Apple silicon sensors, audio effects, lights, and haptics into a live signal. Play the Mac Hardware Toys patch bay or install its pipeable macOS commands.">
+  <meta name="twitter:image" content="https://pirate.github.io/mac-hardware-toys/share.jpg">
+  <meta name="twitter:image:alt" content="Mac Hardware Toys patch bay with its live waveform and hardware diagram">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Mac Hardware Toys", "url": "https://pirate.github.io/mac-hardware-toys/", "description": "Patch Apple silicon sensors, audio effects, lights, and haptics into a live signal. Play the Mac Hardware Toys patch bay or install its pipeable macOS commands.", "image": "https://pirate.github.io/mac-hardware-toys/share.jpg", "applicationCategory": "MultimediaApplication", "author": {"@type": "Person", "name": "Nick Sweeting", "url": "https://github.com/pirate"}, "sameAs": "https://github.com/pirate/mac-hardware-toys"}</script>
 <link rel="icon" href="./mark.svg"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./patch.css">
 <link rel="preload" href="./fonts/BarlowCondensed-Bold.ttf" as="font" type="font/ttf" crossorigin>
 </head>
@@ -25,7 +44,7 @@
     <button type="button" class="install-command" title="Copy install command" aria-label="Copy pip install mac-hardware-toys"><span class="prompt" aria-hidden="true">$</span> <code>pip install mac-hardware-toys</code> <span class="copy-icon" aria-hidden="true">⧉</span></button>
   </div>
   <div id="notice" role="status" hidden></div>
-  <div class="scope">
+  <section class="scope" aria-label="Live signal visualizer">
     <div class="scope-top"><span class="mono" id="scope-route"></span><span class="mono live" id="signal-origin">PREVIEW</span></div>
     <div id="surface" tabindex="0" aria-label="Play the instrument by moving the pointer or using A S D F G H J K" aria-describedby="gestures">
       <canvas id="hardware" aria-hidden="true"></canvas><canvas id="wave" aria-hidden="true"></canvas>
@@ -35,7 +54,7 @@
       </div>
     </div>
     <div class="scope-bottom"><div class="source-controls"><button id="source-connect" class="control" hidden aria-pressed="false">Use microphone</button><div id="gestures"><span>↔ Pitch</span><span>↕ Volume</span><span class="key-hint"><kbd>A</kbd>–<kbd>K</kbd> Play</span></div></div><div class="reading mono"><span id="freq">— Hz</span><span id="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Signal level"></span></div></div>
-  </div>
+  </section>
 <section id="patch-bay" aria-labelledby="bay-title"><div class="section-title"><h2 id="bay-title">Sensors, Transformers, and Outputs</h2><span class="rule"></span><svg aria-hidden="true" viewBox="0 0 44 16" width="44" height="16"><path d="M0 8h10c5 0 5-6 9-6s5 12 10 12 3-6 8-6h7" fill="none" stroke="currentColor"/></svg></div><div id="patch" class="pb"><div class="pb-rack">
   <fieldset class="pb-column"><legend>Sources</legend>
     <div class="pb-module" data-tool="trackpad-xy" data-axes="x y">
@@ -189,7 +208,18 @@
   </fieldset>
 </div></div></section>
 </main>
-<footer><div class="wrap foot"><span class="identity"><img src="./mark.svg" width="26" height="26" alt=""> mac-hardware-toys</span><button type="button" class="install-command" title="Copy install command" aria-label="Copy uv tool install mac-hardware-toys"><span class="prompt" aria-hidden="true">$</span> <code>uv tool install mac-hardware-toys</code> <span class="copy-icon" aria-hidden="true">⧉</span></button><a href="https://github.com/pirate/mac-hardware-toys#readme">README ↗</a></div></footer>
+<footer><div class="wrap foot"><span class="identity"><img src="./mark.svg" width="26" height="26" alt=""> <button type="button" class="project-trigger" popovertarget="project-links" title="Source and related projects" aria-label="mac-hardware-toys — source and related projects">mac-hardware-toys</button></span><button type="button" class="install-command" title="Copy install command" aria-label="Copy uv tool install mac-hardware-toys"><span class="prompt" aria-hidden="true">$</span> <code>uv tool install mac-hardware-toys</code> <span class="copy-icon" aria-hidden="true">⧉</span></button><a href="https://github.com/pirate/mac-hardware-toys#readme">README ↗</a></div></footer>
 <script type="module" src="./main.js"></script>
 <dialog id="color-output" aria-label="Screen color"><button class="control" type="button">Close</button></dialog>
+<nav id="project-links" popover aria-label="Source and related projects">
+  <strong>Source and related projects</strong>
+  <a href="https://github.com/pirate/mac-hardware-toys">Mac Hardware Toys on GitHub</a>
+  <a href="https://github.com/pirate">Nick Sweeting on GitHub</a>
+  <a href="https://pirate.github.io/soundview/">soundview</a>
+  <a href="https://pirate.github.io/itunes-visualizer/">iTunes Classic Visualizer</a>
+  <a href="https://pirate.github.io/unkernel-compose/">unkernel-compose</a>
+  <a href="https://github.com/pirate/security-growler">Security Growler</a>
+  <a href="https://github.com/os6/nospeaker">nospeaker</a>
+  <button type="button" popovertarget="project-links" popovertargetaction="hide">Close</button>
+</nav>
 </body></html>

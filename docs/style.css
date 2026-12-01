@@ -42,3 +42,18 @@
 
 #color-output { position:fixed; inset:0; width:100vw; height:100dvh; max-width:none; max-height:none; margin:0; border:0; padding:1rem; text-align:right; }
 #color-output button { background:#101010; color:#fff; }
+
+/* The existing credit opens the project links without taking space from the instrument. */
+button.project-trigger, button.project-trigger:hover {
+  appearance: none; padding: 0; border: 0; border-radius: 0; background: transparent;
+  color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer;
+}
+button.project-trigger:hover, button.project-trigger:focus-visible { text-decoration: underline; }
+#project-links { margin: auto; width: min(22rem, 92vw); max-height: 85vh; overflow: auto;
+  box-sizing: border-box; padding: 1.25rem; border: 1px solid #64646b; border-radius: .45rem;
+  background: #16161b; color: #f6f6f7; font: 1rem/1.5 system-ui, sans-serif; }
+#project-links:popover-open { display: grid; gap: .45rem; }
+#project-links:not(:popover-open) { display: none; }
+#project-links a { color: inherit; text-decoration: underline; text-underline-offset: .15em; }
+#project-links button { justify-self: start; margin-top: .5rem; padding: .25rem .65rem; cursor: pointer; }
+#project-links::backdrop { background: rgb(0 0 0 / .35); }
