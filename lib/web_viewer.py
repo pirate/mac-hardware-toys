@@ -3,9 +3,9 @@
 import argparse
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from itertools import chain
 from pathlib import Path
 import secrets
+import select
 import subprocess
 import sys
 import threading
@@ -14,11 +14,11 @@ import time
 import numpy as np
 
 from lib.dsp import LinearResampler
-from lib.signal_stream import FloatSignalReader, add_raw_input_args, group_frames, is_tty_stdin, stream_command
+from lib.signal_stream import FloatSignalReader, add_raw_input_args, is_tty_stdin, stream_command
 
 
 RATE = 44100
-BLOCK = 1024
+BLOCK = 256
 
 
 class ViewerServer(ThreadingHTTPServer):
@@ -47,6 +47,8 @@ class ViewerServer(ThreadingHTTPServer):
 
 
 class ViewerRequest(BaseHTTPRequestHandler):
+    disable_nagle_algorithm = True
+
     def log_message(self, *_):
         pass  # stderr is reserved for the URL and actionable errors.
 
@@ -77,6 +79,7 @@ class ViewerRequest(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "application/octet-stream")
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.connection.settimeout(2)
         with server.condition:
@@ -101,6 +104,55 @@ class ViewerRequest(BaseHTTPRequestHandler):
                 server.condition.notify_all()
 
 
+def start_chunks(reader, connected):
+    """Keep stdin flowing while the renderer opens, preserving the start of files."""
+    source = reader.iter_chunks()
+    history = deque()
+    buffered = 0
+    waited = 0.0
+    waits = 0
+    for chunk in source:
+        history.append(chunk)
+        buffered += chunk.nbytes
+        # Check the producer's clock after draining any data already in the
+        # kernel pipe. Measuring from process launch mistakes that initial
+        # backlog for a fast file and can replay seconds of stale touches.
+        if not connected.is_set() and not select.select([reader.stream], [], [], 0)[0]:
+            begin = time.monotonic()
+            while not connected.is_set() and not select.select([reader.stream], [], [], .015)[0]:
+                pass
+            delay = time.monotonic() - begin
+            if delay > .001:
+                waits += 1
+                waited += delay
+        live = waits >= 3 and waited >= .075
+        if buffered >= 512 * 1024:
+            if not live:
+                connected.wait()
+                break
+            while buffered >= 512 * 1024:
+                buffered -= history.popleft().nbytes
+        if connected.is_set():
+            if live:
+                yield chunk[-max(1, round(reader.sample_rate * BLOCK / RATE)):]
+                history.clear()
+                yield from source
+                return
+            break
+    if history:
+        connected.wait()
+        yield from history
+        history.clear()
+    yield from source
+
+
+def open_browser(name, url):
+    try:
+        subprocess.run(["open", url], check=True, stdout=subprocess.DEVNULL)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        print(f"{name}: could not open browser: {exc}", file=sys.stderr)
+
+
 @stream_command
 def run(name):
     parser = argparse.ArgumentParser(prog=name, description=f"Watch a mono stream in {name} in a new browser tab.")
@@ -117,8 +169,8 @@ def run(name):
 
     def chunks(source):
         for samples in source:
-            yield from converter.blocks(samples)
-        yield from converter.blocks(np.empty(0), final=True)
+            yield from converter.blocks(samples, block_size=BLOCK)
+        yield from converter.blocks(np.empty(0), block_size=BLOCK, final=True)
 
     with ViewerServer() as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -126,22 +178,23 @@ def run(name):
         print(url, file=sys.stderr, flush=True)
         try:
             if not args.no_open:
-                try:
-                    subprocess.run(["open", url], check=True, stdout=subprocess.DEVNULL)
-                except (OSError, subprocess.CalledProcessError) as exc:
-                    print(f"{name}: could not open browser: {exc}", file=sys.stderr)
-            # The first browser requests PCM after initializing the renderer.
-            # Backpressure keeps even a one-frame file until it can be displayed.
-            source = reader.iter_chunks()
-            first = next(source, None)
-            if first is None:
-                return 0
-            server.connected.wait()
-            deadline = time.monotonic()
-            for frame in group_frames(chunks(chain((first,), source)), BLOCK):
+                # A cold browser launch must not prevent draining the sensor pipe.
+                threading.Thread(target=open_browser, args=(name, url), daemon=True).start()
+            source = start_chunks(reader, server.connected)
+            deadline = None
+            before_read = time.monotonic()
+            for frame in chunks(source):
+                ready = time.monotonic()
+                # Live producers already pace their writes. Read the next block
+                # before sleeping; only fast files should run ahead of this clock.
+                # A genuine input pause starts a fresh timeline on resumption.
+                if deadline is None or (ready - before_read > .03 and ready > deadline):
+                    deadline = ready
+                if deadline > ready:
+                    time.sleep(deadline - ready)
                 server.publish(frame)
-                deadline = max(deadline + len(frame) / RATE, time.monotonic())
-                time.sleep(max(0, deadline - time.monotonic()))
+                deadline += len(frame) / RATE
+                before_read = time.monotonic()
         finally:
             server.finish()
             server.shutdown()
