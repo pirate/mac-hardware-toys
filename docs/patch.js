@@ -19,7 +19,7 @@ const signals = {
   mix: 'Two signals → one', speaker: 'Pressure wave', visualizer: 'Frequency spectrum',
   'trackpad-vibration': 'Haptic bursts', 'keyboard-brightness': 'Light envelope',
   'screen-brightness': 'Light envelope', 'capslock-light': 'LED on / off', 'fan-speed': 'Fan speed',
-  magnetometer:'Magnetic field · µT', 'trackpad-force':'Contact pressure',
+  'trackpad-force':'Contact pressure',
   'temp-sensor':'Thermal sensor', 'power-sensor':'Power draw', 'wifi-signal':'RSSI · noise', 'latency-bandwidth':'Latency · bandwidth',
   'camera-motion':'Frame difference', 'airpods-gyroscope':'AirPods rotation', 'airpods-accelerometer':'AirPods acceleration', 'lid-magnetic-flux':'Hinge magnetic flux',
   'screen-color':'Pitch → hue', 'magsafe-led':'MagSafe indicator',
@@ -509,9 +509,6 @@ function drawModule(panel, state, time, selected = false) {
       case 'airpods-gyroscope':
         trace(u=>.69*Math.sin(2*Math.PI*(u+.47*u*u)),'#888',1);
         trace(u=>.7*Math.sin(2*Math.PI*(1.4*u-.18))+.17*sine(u,3)); break;
-      case 'magnetometer':
-        trace(u=>.61*Math.cos(u*6.3),'#777',.9); trace(u=>.42*Math.sin(u*6.3+.45),'#aaa',1);
-        trace(u=>.71*Math.sin(u*6.3-.39)); break;
       case 'latency-bandwidth':
         trace(u=>-.45+.18*Math.floor(4*Math.exp(-((u-.6)**2)/.013)),'#888',1);
         trace(u=>-.1+.16*Math.floor(4*Math.sin(3.14*u)**2)+.1*sine(u,19)); break;

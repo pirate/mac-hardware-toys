@@ -353,7 +353,6 @@ export function initInput(surface, onChange) {
   // Choose the producer before processing. Effects such as mix can still
   // supply a second signal when the selected hardware has no samples.
   function sourcePoints(time, now, measurement) {
-    if (demo && measurement) return [measurement];
     if (patch.source === 'trackpad-xy') {
       if (contacts.size) return [...contacts.values()];
       if (transient) {
@@ -378,7 +377,10 @@ export function initInput(surface, onChange) {
     frame = 0;
     const now = (time - started) / 1000;
     const dt = Math.max(.001, Math.min(.1, (time-lastTick)/1000)); lastTick=time;
-    const measurement = demo ? demo.point(options,patch.sourceArgs ?? '',dt) : reading && sensorPoint(reading, options);
+    // A real force-sensitive contact takes over for the duration of the press.
+    const liveForce = patch.source === 'trackpad-force' && (forces.size || (countOnly() && fingers.size));
+    const activeDemo = liveForce ? null : demo;
+    const measurement = activeDemo ? activeDemo.point(options,patch.sourceArgs ?? '',dt) : reading && sensorPoint(reading, options);
     const liveMic = patch.source === 'microphone' && !!mic;
     const points = sourcePoints(time, now, measurement);
     const acceleration = patch.source === 'accelerometer' && !options.pitch && !options.volume;
@@ -508,7 +510,7 @@ export function initInput(surface, onChange) {
       sourceRate, sampleRate, sourceRms, mixPitches, rms:level, bpm:rhythm.bpm, beat:rhythm.beat, sensorSample:measurement?.sample ?? null,
       sensorReading:measurement?.label ?? (patch.source==='trackpad-force' && countOnly() && fingers.size ? fingers.size+' touches' :
         patch.source==='trackpad-force' && pressureSeen ? Math.round(100*Math.max(0,...points.map(p=>p.level))) + '% pressure' : ''),
-      demoModel:demo,sensorData:demo ? null : reading,demoEnabled:Boolean(demo),sensorEnabled:!demo && (Boolean(measurement) || (patch.source==='trackpad-force' && (pressureSeen || Boolean(countOnly() && fingers.size)))), sensorError,
+      demoModel:activeDemo,sensorData:activeDemo ? null : reading,demoEnabled:Boolean(activeDemo),sensorEnabled:!activeDemo && (Boolean(measurement) || (patch.source==='trackpad-force' && (pressureSeen || Boolean(countOnly() && fingers.size)))), sensorError,
       x:last?.x ?? .5, y:last?.y ?? .5, frequency, level:clamp(level), active:level>.0001,
       points:patch.source === 'trackpad-xy' ? points.map(({x,y})=>({x,y})) : [], kind:last?.kind ?? (sideTone ? 'Mix' : 'Idle'),
       micEnabled:mic?.stream.getAudioTracks().some(track=>track.readyState==='live') ?? false, patch:patch.index });
@@ -545,7 +547,7 @@ export function initInput(surface, onChange) {
   const api = {
     bindSurface,
     setDemo(model) {
-      stopSensor(); stopMic(); clear(); demo=model;
+      clear(); demo=model;
       motion=new MotionHistory(); motionBaseline=null; motionFrequency=0; detector.reset();
       wake();
     },
@@ -554,7 +556,6 @@ export function initInput(surface, onChange) {
     },
     sensorLabel(source) {
       if (source === 'latency-bandwidth') return 'Measure connection';
-      if (source === 'magnetometer') return 'Use magnetometer';
       if (source === 'camera-motion') return 'Use camera';
       return cameraLight(source, preferCamera) ? 'Use camera light' : source === 'ambient-light' ? 'Use light sensor' : 'Use motion sensor';
     },

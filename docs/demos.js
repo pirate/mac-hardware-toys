@@ -1,5 +1,3 @@
-// Each control describes a physical input at this module. Only an explicit
-// Simulate action creates a model; no demo value enters a live sensor stream.
 const clamp = (value, low=0, high=1) => Math.max(low,Math.min(high,value));
 const rad = deg => deg*Math.PI/180;
 const normalized = (value,min,max) => clamp((value-min)/(max-min));
@@ -11,7 +9,6 @@ const models = {
   'lid-angle':[control('angle','Open lid',0,180,105,'°')],
   'lid-magnetic-flux':[control('gap','Magnet gap',0,30,12,'mm')],
   'trackpad-force':[percent('force','Press',34),control('fingers','Fingers',0,5,1)],
-  magnetometer:[control('field','Field',0,100,48,'µT'),angle('azimuth','Heading',25),control('elevation','Elevation',-90,90,20,'°')],
   'temp-sensor':[percent('cpu','CPU load',28),percent('storage','Storage load',15)],
   'power-sensor':[percent('cpu','CPU load',25),percent('gpu','GPU load',15)],
   'wifi-signal':[control('rssi','Signal',-95,-35,-62,'dBm'),control('noise','Noise',-105,-65,-94,'dBm')],
@@ -29,7 +26,7 @@ export function createDemo(name) {
   const controls = models[name];
   if (!controls) return null;
   const value = Object.fromEntries(controls.map(c=>[c.key,c.value]));
-  let elapsed=0, impact=-10, chip=35, storage=31, cameraTime=-1, previousX=null, difference=0;
+  let elapsed=0, impact=name==='microphone' ? 0 : -10, chip=35, storage=31, cameraTime=-1, previousX=null, difference=0;
   const pose={elapsed:0,heading:0,thermal:0};
   const followHeat = (temperature,target,dt) => lerp(temperature,target,dt,target>temperature ? 1.7 : 3);
   // Volume can use an entirely different sensor dimension than pitch. Keep
@@ -58,10 +55,6 @@ export function createDemo(name) {
         const force=value.fingers ? 300*value.force/100 : 0;
         levels={force:force/300,fingers:value.fingers/5}; defaultPitch=defaultVolume='force';
         label=Math.round(force)+' force · '+value.fingers+(value.fingers===1?' finger':' fingers'); break;
-      }
-      case 'magnetometer': {
-        const az=rad(value.azimuth), el=rad(value.elevation), horizontal=value.field*Math.cos(el);
-        vector(horizontal*Math.cos(az),horizontal*Math.sin(az),value.field*Math.sin(el),100,'µT'); break;
       }
       case 'temp-sensor':
         chip=followHeat(chip,29+.69*value.cpu,dt);
@@ -183,14 +176,14 @@ export function mountDemoArt(name, model, face, sliders) {
     slider.dispatchEvent(new Event('input'));
   };
   const positions={
-    'lid-angle':['angle'], 'lid-magnetic-flux':['gap'], magnetometer:['azimuth','elevation'],
+    'lid-angle':['angle'], 'lid-magnetic-flux':['gap'],
     'wifi-signal':['rssi','noise'], 'ambient-light':['hue','light'], gyroscope:['roll','pitch'],
     'airpods-accelerometer':['sway','bob'], 'airpods-gyroscope':['z','x'],
     'latency-bandwidth':['latency','rx'], 'camera-motion':['position'], 'trackpad-force':['force'],
   };
   const hint={
     'lid-angle':'Drag to open the lid', 'lid-magnetic-flux':'Drag the magnet',
-    magnetometer:'Drag to turn the field', 'temp-sensor':'Hold to heat · release to cool',
+    'temp-sensor':'Hold to heat · release to cool',
     'power-sensor':'Hold for CPU load', 'wifi-signal':'Drag for signal and noise',
     'latency-bandwidth':'Drag for latency and throughput', 'ambient-light':'Drag to change the lamp',
     gyroscope:'Drag to tilt', accelerometer:'Tap the chassis', 'airpods-accelerometer':'Drag to sway and bob',
@@ -245,9 +238,6 @@ export function paintDemoArt(name, parts, model, time, state) {
     case 'lid-magnetic-flux':
       for(const part of ['magnet','poles']) pose(part,translate(0,5-v.gap*.4));
       attr('field','opacity',1-v.gap/34);break;
-    case 'magnetometer':
-      for(const part of ['north','south']) pose(part,rotate(v.azimuth-40,62,40)+' '+translate(0,Math.sin(rad(v.elevation))*2));
-      break;
     case 'temp-sensor':attr('mercury','d',`M62 ${55-38*model.pose.thermal}V55`);break;
     case 'power-sensor':pose('needle',rotate(-81+83*(4+.63*v.cpu+.25+.29*v.gpu)/100,64,48));break;
     case 'wifi-signal':attr('waves','opacity',.13+normalized(v.rssi,-95,-35)*.87);attr('radio','r',2+normalized(v.noise,-105,-65)*2);break;

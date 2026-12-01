@@ -110,16 +110,6 @@ function paintLiveSource(name, parts, state) {
   const rotate = (part,angle,x,y) => set(part,'transform',`rotate(${angle} ${x} ${y})`);
   if (name === 'microphone') {
     set('waves','opacity',.12+.88*clamp(6*state.sourceRms));
-  } else if (name === 'magnetometer') {
-    // The projected field vector sets the compass heading. A purely vertical
-    // field has no horizontal direction, so fade both ends of the needle.
-    const horizontal = Math.hypot(axes.x,axes.y);
-    if (!Number.isFinite(horizontal)) return;
-    const bearing = Math.atan2(axes.y,axes.x)*180/Math.PI;
-    for (const part of ['north','south']) {
-      rotate(part,bearing-40,62,40);
-      set(part,'opacity',clamp(horizontal/Math.max(.01,axes.mag)));
-    }
   } else if (name === 'ambient-light' && Number.isFinite(reading?.value)) {
     const light=reading.unit === 'lx' ? Math.log1p(Math.max(0,reading.value))/Math.log1p(20000) : reading.value/100;
     set('rays','opacity',.1+.9*clamp(light));

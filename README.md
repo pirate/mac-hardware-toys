@@ -19,7 +19,6 @@ This repo exposes that hardware as small, fast, composable Unix CLIs backed by A
   * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/latency-bandwidth.svg"> `latency-bandwidth`](#latency-bandwidth)
   * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/lid-angle.svg"> `lid-angle`](#lid-angle)
   * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/lid-magnetic-flux.svg"> `lid-magnetic-flux`](#lid-magnetic-flux)
-  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/magnetometer.svg"> `magnetometer`](#magnetometer)
   * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/microphone.svg"> `microphone`](#microphone)
   * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/power-sensor.svg"> `power-sensor`](#power-sensor)
   * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/sine.svg"> `sine`](#sine)
@@ -207,14 +206,6 @@ Stream the raw magnetic reading from the lid sensor.
 
 ```bash
 lid-magnetic-flux --json
-```
-
-### `magnetometer`
-
-Read a connected three-axis HID magnetometer in microteslas. Select an axis or the total field strength for each tone control.
-
-```bash
-magnetometer --pitch=x --volume=mag | speaker
 ```
 
 ### `microphone`

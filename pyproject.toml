@@ -1,6 +1,6 @@
 [project]
 name = "mac-hardware-toys"
-version = "0.5.0"
+version = "0.5.1"
 description = "A collection of pipe-able commands for playing with Apple Silicon sensor hardware and peripherals."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -28,7 +28,6 @@ dependencies = [
 "latency-bandwidth" = "latency_bandwidth:main"
 "lid-angle" = "lid_angle:main"
 "lid-magnetic-flux" = "lid_magnetic_flux:main"
-"magnetometer" = "magnetometer:main"
 "magsafe-led" = "magsafe_led:main"
 "metronome" = "metronome:main"
 "microphone" = "microphone:main"
@@ -66,7 +65,6 @@ py-modules = [
     "latency_bandwidth",
     "lid_angle",
     "lid_magnetic_flux",
-    "magnetometer",
     "magsafe_led",
     "metronome",
     "microphone",

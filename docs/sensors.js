@@ -6,7 +6,7 @@ const has = name => typeof window[name] === 'function';
 const cameraWorks = () => Boolean(navigator.mediaDevices?.getUserMedia);
 
 export const hardwareSources = new Set(['microphone', 'accelerometer', 'gyroscope', 'ambient-light',
-  'lid-angle', 'lid-magnetic-flux', 'magnetometer', 'trackpad-force', 'temp-sensor', 'power-sensor', 'wifi-signal',
+  'lid-angle', 'lid-magnetic-flux', 'trackpad-force', 'temp-sensor', 'power-sensor', 'wifi-signal',
   'latency-bandwidth', 'camera-motion', 'airpods-accelerometer', 'airpods-gyroscope']);
 
 export function sensorAvailable(source, variant = '') {
@@ -21,7 +21,6 @@ export function sensorAvailable(source, variant = '') {
   // Downloads supply HTTP timing and received bytes. OS-wide transmit counters
   // require the native command; inventing upload traffic would change the patch.
   if (source === 'latency-bandwidth') return typeof fetch === 'function' && !['pitch','volume'].some(k => arg(k,'')==='tx');
-  if (source === 'magnetometer') return has('Magnetometer');
   if (source === 'camera-motion') return cameraWorks();
   if (source === 'microphone') return Boolean(navigator.mediaDevices?.getUserMedia);
   if (source === 'accelerometer') return ['DeviceMotionEvent', 'Accelerometer', 'LinearAccelerationSensor'].some(has);
@@ -58,21 +57,20 @@ export function sensorPoint(reading, {axis,pitch,volume}) {
       label:`HTTP ${reading.latency.toFixed(1)} ms · ↓ ${reading.mbps.toFixed(1)} Mbit/s`};
   }
   if (reading.axes) {
-    const magnitude = reading.unit === 'µT' || reading.unit === 'm/s²';
+    const magnitude = reading.unit === 'm/s²';
     const defaultAxis = axis ?? (magnitude ? 'mag' : 'roll');
     const p = pitch ?? defaultAxis, v = volume ?? defaultAxis;
     if (![reading.axes[p],reading.axes[v]].every(finite)) return null;
     function level(key) {
       const value = reading.axes[key];
       if (magnitude) {
-        const max = reading.unit === 'µT' ? 100 : 2*9.80665;
+        const max = 2*9.80665;
         return key === 'mag' ? clamp(value/max) : clamp(.5+.5*value/max);
       }
       return reading.unit === '°' ? ((value%360+360)%360)/360 : clamp(Math.abs(value)/180);
     }
     const value = reading.axes[p];
-    const label = reading.unit === 'µT' ? ['x','y','z'].map(k => k.toUpperCase()+' '+reading.axes[k].toFixed(1)).join(' · ')+' µT' :
-      [...new Set([p,v])].map(k => k+' '+reading.axes[k].toFixed(1)+' '+reading.unit).join(' · ');
+    const label = [...new Set([p,v])].map(k => k+' '+reading.axes[k].toFixed(1)+' '+reading.unit).join(' · ');
     return {...point, x:level(p),y:level(v),sample:reading.unit === 'm/s²' ? clamp(value/9.80665,-1,1) : level(p),label};
   }
   if (!finite(reading.value)) return null;
@@ -96,10 +94,7 @@ function eventSource(name, read) {
 
 function candidates(source) {
   const result = [];
-  if (source === 'magnetometer' && has('Magnetometer')) {
-    result.push(generic(window.Magnetometer, ({x,y,z}) => [x,y,z].every(finite) &&
-      {kind:'Magnetic field', axes:{x,y,z,mag:Math.hypot(x,y,z)}, unit:'µT'}, 10));
-  } else if (source === 'ambient-light' && has('AmbientLightSensor')) {
+  if (source === 'ambient-light' && has('AmbientLightSensor')) {
     result.push(generic(window.AmbientLightSensor, s => finite(s.illuminance) && { kind: 'Light', value: s.illuminance, unit: 'lx' }));
   } else if (source === 'accelerometer') {
     if (has('Accelerometer')) result.push(generic(window.Accelerometer, acceleration));
@@ -179,7 +174,7 @@ async function cameraReadings(motion, signal, emit, fail) {
 
 const denied = e => ['NotAllowedError', 'SecurityError'].includes(e?.name);
 export function sensorErrorMessage(error, source, camera) {
-  const name = camera || source === 'camera-motion' ? 'Camera' : source === 'magnetometer' ? 'Magnetometer' : source === 'ambient-light' ? 'Light sensor' : 'Motion sensor';
+  const name = camera || source === 'camera-motion' ? 'Camera' : source === 'ambient-light' ? 'Light sensor' : 'Motion sensor';
   if (denied(error)) return name + ' access was denied. Check the site permissions.';
   if (source === 'latency-bandwidth') return 'Connection measurement unavailable.';
   if (error?.name === 'NotReadableError' && (camera || source === 'camera-motion')) return 'Camera is busy or unavailable.';
