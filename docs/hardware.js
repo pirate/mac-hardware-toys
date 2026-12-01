@@ -42,7 +42,18 @@ export function drawOutputPreview(canvas,name,response,time,reducedMotion=false)
   const floor=h*.88, span=h*.73, y=v=>floor-span*v;
   const axis=color=>line(c,[[0,h/2],[w,h/2]],color,.8);
   const graph=(fn,ink='#fff',weight=1.45)=>line(c,series(Math.min(180, Math.max(40,Math.round(w))),u=>[u*w,fn(u)]),ink,weight);
-  if(name==='visualizer'){
+  if(name==='soundview'){
+    c.imageSmoothingEnabled=false;
+    c.drawImage(waterfall(canvas,response),0,0,w,h);
+  } else if(name==='itunes-visualizer'){
+    // Plot each sample against its delayed value, so the preview responds to
+    // both phase and amplitude while the new tab runs the original renderer.
+    const offset=Math.max(1,Math.round(response.rate*.001));
+    line(c,series(200,u=>{
+      const i=Math.round(u*Math.max(0,wave.length-1-offset));
+      return [w*(.5+.46*clamp(wave[i],-1,1)),h*(.5+.46*clamp(wave[Math.min(wave.length-1,i+offset)],-1,1))];
+    }),'#eee',1.25);
+  } else if(name==='visualizer'){
     const width=w/bands.length;
     for(let i=0;i<bands.length;i++) {
       c.fillStyle=gray(.4+.6*bands[i]); const bar=h*.9*bands[i];

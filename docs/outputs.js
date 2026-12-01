@@ -184,10 +184,10 @@ export function createOutputDriver() {
           if (device==='screen-brightness') level=.08+.92*level;
           readout = percent(level)+' brightness';
         }
-      } else if (device==='visualizer' && now>=nextSpectrum) {
+      } else if ((device==='visualizer' || device==='soundview') && now>=nextSpectrum) {
         fftBands(wave,rate,bands); nextSpectrum=now+1/Math.max(1,fps);
         if (now >= nextColumn) {
-          nextColumn=now+1/6;column=(column+1)%spectrogram.length;
+          nextColumn=now+1/(device==='soundview' ? 20 : 6);column=(column+1)%spectrogram.length;
           for (let i=0;i<bands.length;i++) spectrogram[column][i]=Math.round(bands[i]*255);
         }
       }

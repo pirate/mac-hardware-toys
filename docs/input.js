@@ -546,6 +546,11 @@ export function initInput(surface, onChange) {
   });
   const api = {
     bindSurface,
+    sampleForViewer() {
+      // Hidden tabs suspend animation frames. Let the visible viewer drive the
+      // same sensor and effects clock while the patch bay is in the background.
+      if (document.hidden && alive) tick(performance.now());
+    },
     setDemo(model) {
       clear(); demo=model;
       motion=new MotionHistory(); motionBaseline=null; motionFrequency=0; detector.reset();

@@ -2,7 +2,7 @@ name: GitHub Pages
 on:
   push:
     branches: [master]
-    paths: ['docs/**', '.github/workflows/pages.yml']
+    paths: ['docs/**', 'lib/viewer.html', 'lib/viewer.js', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 concurrency:
@@ -24,7 +24,7 @@ jobs:
       - name: Build playground
         run: |
           mkdir site
-          cp -r docs/fonts docs/icons docs/mark.svg site/
+          cp -r docs/fonts docs/icons docs/mark.svg lib/viewer.html lib/viewer.js site/
           npx --yes esbuild@0.28.2 docs/main.js --bundle --format=iife --log-override:empty-import-meta=error --target=es2022 --minify --outfile="$RUNNER_TEMP/playground.js"
           python3 - <<'PY'
           import os

@@ -1,3 +1,4 @@
+import { resample } from './processing.js';
 import { drawWave } from './wave.js';
 import { createOutputDriver, drawHardware, drawVisualizer } from './hardware.js';
 import { hardwareSources } from './sensors.js';
@@ -12,7 +13,12 @@ let state = {x:.5, y:.5, level:0, frequency:440, active:false, points:[], kind:'
 let patch, sound = false;
 const driver = createOutputDriver();
 let haptics = false, played = false, drawNeeded = true;
-let rackSound, rackHaptics;
+let rackSound, rackHaptics, viewerChannel;
+function closeViewer() {
+  viewerChannel?.postMessage('end');
+  viewerChannel?.close();
+  viewerChannel = null;
+}
 const colorScreen = el('color-output');
 let mutedClicks = 0, soundPromptDone = false;
 const soundPrompt = el('sound-prompt');
@@ -232,6 +238,7 @@ const updatePatch = initPatch(el('patch'), next => {
     state = {...state, sensorEnabled:false, micEnabled:false, sensorReading:'', sensorError:''};
   }
   if (patch && next.output !== patch.output) {
+    closeViewer();
     driver.stop(); haptics = false;
     if (colorScreen.open) colorScreen.close();
   }
@@ -265,6 +272,20 @@ function outputControl(name, callback) {
   row.append(button); card.append(row);
   return button;
 }
+for (const name of ['soundview', 'itunes-visualizer']) {
+  outputControl(name, () => {
+    closeViewer();
+    const id = crypto.randomUUID();
+    const channel = viewerChannel = new BroadcastChannel(id);
+    channel.onmessage = ({data: count}) => {
+      if (!Number.isInteger(count) || count < 1 || count > 2048) return;
+      input.sampleForViewer();
+      if (state.outputWave) channel.postMessage(resample(state.outputWave, state.sampleRate, 44100, count));
+    };
+    window.open('./viewer.html#' + name + '/' + id, '_blank', 'noopener');
+  }).textContent = 'Open viewer ↗';
+}
+window.addEventListener('pagehide', closeViewer);
 outputControl('screen-color', () => colorScreen.showModal()).textContent = 'Show color';
 colorScreen.querySelector('button').addEventListener('click', () => colorScreen.close());
 const ledLink = document.createElement('a');

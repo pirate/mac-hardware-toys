@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Mac Hardware Toys</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {color-scheme:dark;font:15px system-ui;background:#000;color:#fff}
+  body {margin:0;overflow:hidden}
+  #classic {display:block;width:100vw;height:100dvh}
+  [hidden],#classic[hidden] {display:none}
+  #status,#start {position:fixed;z-index:20;left:50%;top:50%;transform:translate(-50%,-50%)}
+  button {border:1px solid #aaa;border-radius:.3em;padding:.5em .85em;background:#141414;color:white;cursor:pointer}
+  #full, #settings {position:fixed;bottom:12px;right:12px;z-index:12}
+  #settings {left:12px;right:auto;display:flex;gap:1em;background:#111c;padding:.4em}
+  #settings[hidden],:fullscreen #full {display:none}
+  #settings input {width:5em;vertical-align:middle}
+</style>
+<canvas id="classic" hidden></canvas>
+<span id="status" role="status">Loading viewer…</span>
+<button id="start" hidden>Start soundview</button>
+<div id="settings" hidden><label>Sensitivity <input id="sens" type="range" min="-30" max="30" value="-12"></label><label>Speed <input id="speed" type="range" min="1" max="20" value="8"></label></div>
+<button id="full">Full screen</button>
+<script type="module" src="./viewer.js"></script>
+</html>

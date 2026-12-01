@@ -16,7 +16,7 @@ const signals = {
   'ambient-light': 'Light → pitch', gyroscope: 'Rotation → pitch', 'lid-angle': 'Angle → pitch',
   sine: 'Periodic tone', metronome: 'Beat pulses', autotune: 'Pitch → scale', bandpass: 'Passband',
   'frequency-shift': 'Pitch ratio', 'volume-shift': 'Amplitude × gain', heartbeat: 'Motion · BPM',
-  mix: 'Two signals → one', speaker: 'Pressure wave', visualizer: 'Frequency spectrum',
+  mix: 'Two signals → one', speaker: 'Pressure wave', visualizer: 'Frequency spectrum', soundview: 'Scrolling spectrogram', 'itunes-visualizer': 'iTunes Classic Visualizer',
   'trackpad-vibration': 'Haptic bursts', 'keyboard-brightness': 'Light envelope',
   'screen-brightness': 'Light envelope', 'capslock-light': 'LED on / off', 'fan-speed': 'Fan speed',
   'trackpad-force':'Contact pressure',

@@ -41,10 +41,12 @@ This repo exposes that hardware as small, fast, composable Unix CLIs backed by A
 
   * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/capslock-light.svg"> `capslock-light`](#capslock-light)
   * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/fan-speed.svg"> `fan-speed`](#fan-speed)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/itunes-visualizer.svg"> `itunes-visualizer`](#itunes-visualizer)
   * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/keyboard-brightness.svg"> `keyboard-brightness`](#keyboard-brightness)
   * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/magsafe-led.svg"> `magsafe-led`](#magsafe-led)
   * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/screen-brightness.svg"> `screen-brightness`](#screen-brightness)
   * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/screen-color.svg"> `screen-color`](#screen-color)
+  * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/soundview.svg"> `soundview`](#soundview)
   * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/speaker.svg"> `speaker`](#speaker)
   * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/trackpad-vibration.svg"> `trackpad-vibration`](#trackpad-vibration)
   * [<img alt="" width="48" height="26" align="center" src="https://raw.githubusercontent.com/pirate/mac-hardware-toys/master/docs/icons/visualizer.svg"> `visualizer`](#visualizer)
@@ -391,6 +393,13 @@ Watch waveform, spectrum, and level in the terminal. Signals sent to the same te
 
 ```bash
 microphone | visualizer
+```
+
+<a id="soundview"></a><a id="itunes-visualizer"></a>Open a mono signal in [soundview](https://pirate.github.io/soundview/) or the [iTunes Classic Visualizer](https://pirate.github.io/itunes-visualizer/). Both commands print the local viewer URL to stderr.
+
+```bash
+microphone | soundview
+trackpad-xy | itunes-visualizer
 ```
 
 ---
