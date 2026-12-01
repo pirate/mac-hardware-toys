@@ -79,13 +79,51 @@ class CommandTests(unittest.TestCase):
     def test_stream_gain_clipping_silence_and_partial_window(self):
         reader = self.reader([0, 0, 0.25, -0.25, 2, -2, 0.5])
         result, duration, events, controller, _, _ = self.run_command(
-            ["--gain=2", "--level=0.5"], reader
+            ["--gain=2", "--level=0.5", "--send-hz=50"], reader
         )
         self.assertEqual(result, 0)
         self.assertAlmostEqual(duration, 0.07)
         self.assertEqual([e[1]["level"] for e in events], [0, 0.25, 0.5, 0.5])
         self.assertAlmostEqual(events[-1][1]["duration"], 0.01)
         controller.__exit__.assert_called_once()
+
+    def test_stream_keeps_sample_time_despite_scheduler_jitter(self):
+        clock = Clock()
+        starts = []
+        def write(event):
+            starts.append(clock.now)
+            clock.now += .003  # Time in the actuator API.
+        def sleep(duration):
+            clock.now += duration + .002  # A late wake-up on every frame.
+        rate = 22051
+        size = round(rate / 100)
+        with (patch.object(command.time, "monotonic", clock.monotonic),
+              patch.object(command.time, "sleep", sleep)):
+            command.play_stream(Mock(write=write), command.parse_args([]),
+                                self.reader(np.ones(size * 100), rate), 0)
+        self.assertEqual(len(starts), 100)
+        self.assertAlmostEqual(starts[-1], 99 * size / rate + .002)
+
+    def test_stalled_actuator_skips_expired_frames_but_resumed_input_plays(self):
+        clock = Clock()
+        events = []
+        def frames(_size):
+            for value in [.1, .2, .3, .4]:
+                yield np.array([value])
+            # No samples arrive during this gap. The new touch must play in full.
+            clock.sleep(1)
+            yield np.array([.5])
+        def write(event):
+            events.append((round(clock.now, 3), event[1]))
+            if len(events) == 1:
+                clock.sleep(.035)
+        reader = Mock(sample_rate=100)
+        reader.iter_frames.side_effect = frames
+        with (patch.object(command.time, "monotonic", clock.monotonic),
+              patch.object(command.time, "sleep", clock.sleep)):
+            command.play_stream(Mock(write=write), command.parse_args([]), reader, 0)
+        self.assertEqual(events, [(0, .1), (.035, .4), (1.04, .5)])
+        self.assertAlmostEqual(clock.now, 1.05)
 
     def test_stream_follows_the_dominant_pitch_and_motor_limits(self):
         rate = 16000

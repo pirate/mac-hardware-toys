@@ -72,8 +72,13 @@ def main() -> int:
         # shutdown. Reserve the original pipe for samples/JSON before opening it.
         with os.fdopen(os.dup(sys.stdout.fileno()), "wb") as output:
             os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
+            writer = FloatSignalWriter(output, tone.sample_rate)
+            # The format is known before the first touch. Let downstream devices
+            # open in parallel with MultitouchSupport instead of queuing old touches.
+            if not args.raw_output and not args.json:
+                writer.write_header()
             with trackpad_contacts(receive):
-                stream(events, mapper, args, output)
+                stream(events, mapper, args, writer)
     except (KeyboardInterrupt, BrokenPipeError):
         return 0
     except RuntimeError as exc:
@@ -82,7 +87,7 @@ def main() -> int:
     return 0
 
 
-def stream(events, mapper, args, output) -> None:
+def stream(events, mapper, args, writer: FloatSignalWriter) -> None:
     synth = TrackpadTones(mapper, args.pitch, args.volume)
     if args.json:
         while True:
@@ -93,14 +98,11 @@ def stream(events, mapper, args, output) -> None:
                     frequency, volume = synth.target((x, y))
                     touches.append({"id": key, "x": x, "y": y, "freq_hz": frequency, "volume": volume})
                 record = {"sensor": "trackpad-xy", "time": ts, "touches": touches}
-                output.write((json.dumps(record, separators=(",", ":")) + "\n").encode())
-                output.flush()
+                writer.stream.write((json.dumps(record, separators=(",", ":")) + "\n").encode())
+                writer.flush()
             time.sleep(0.01)
 
     rate = mapper.config.sample_rate
-    writer = FloatSignalWriter(output, rate)
-    if not args.raw_output:
-        writer.write_header()
     frames = max(1, round(rate * 0.01))
     deadline = time.monotonic()
     while True:

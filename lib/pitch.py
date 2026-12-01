@@ -18,9 +18,9 @@ def peak_frequencies(magnitude, peaks, rate, size):
 
 
 class DominantPitch:
-    def __init__(self, rate):
+    def __init__(self, rate, window_seconds=0.04):
         self.rate = rate
-        self.size = max(8, round(rate * 0.04))
+        self.size = max(8, round(rate * window_seconds))
         self.history = np.empty(0)
 
     def update(self, frame):
