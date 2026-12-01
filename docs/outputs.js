@@ -1,3 +1,5 @@
+import {spectrum} from './spectrum.js';
+
 // Keep output conversion after the transformer. The RMS and FFT must describe
 // the signal reaching the output socket, including filtering and mixed tones.
 const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
@@ -58,25 +60,7 @@ function fftBands(wave, rate, bins) {
   const real = new Float64Array(n), imag = new Float64Array(n);
   let mean = 0;
   for (let i=0; i<n; i++) mean += wave[wave.length-n+i] / n;
-  for (let i=0,j=0; i<n; i++) {
-    real[j] = (wave[wave.length-n+i]-mean)*(.5-.5*Math.cos(2*Math.PI*i/n));
-    let bit = n >> 1;
-    while (bit && (j & bit)) { j ^= bit; bit >>= 1; }
-    j ^= bit;
-  }
-  for (let width=2; width<=n; width*=2) {
-    const angle = -2*Math.PI/width, c = Math.cos(angle), s = Math.sin(angle);
-    for (let i=0; i<n; i+=width) {
-      let wr=1, wi=0;
-      for (let k=0; k<width/2; k++) {
-        const a=i+k, b=a+width/2;
-        const re=wr*real[b]-wi*imag[b], im=wr*imag[b]+wi*real[b];
-        real[b]=real[a]-re; imag[b]=imag[a]-im;
-        real[a]+=re; imag[a]+=im;
-        const next=wr*c-wi*s; wi=wr*s+wi*c; wr=next;
-      }
-    }
-  }
+  spectrum(wave, n, mean, real, imag);
   const lo = Math.max(rate/n, Math.min(20,rate/16)), hi = Math.min(10000,rate/2);
   for (let i=1; i<=n/2; i++) {
     const hz = i*rate/n;

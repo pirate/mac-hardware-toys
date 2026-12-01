@@ -18,7 +18,7 @@ from lib.signal_stream import FloatSignalReader, add_raw_input_args, is_tty_stdi
 
 
 RATE = 44100
-BLOCK = 256
+BLOCK = 512
 
 
 class ViewerServer(ThreadingHTTPServer):
@@ -61,7 +61,11 @@ class ViewerRequest(BaseHTTPRequestHandler):
         if path == "pcm":
             self.stream_pcm()
             return
-        files = {"": ("viewer.html", "text/html; charset=utf-8"), "viewer.js": ("viewer.js", "text/javascript")}
+        files = {
+            "": ("viewer.html", "text/html; charset=utf-8"),
+            "viewer.js": ("viewer.js", "text/javascript"),
+            "spectrum.js": ("spectrum.js", "text/javascript"),
+        }
         if path not in files:
             self.send_error(404)
             return
@@ -168,6 +172,11 @@ def run(name):
     converter = LinearResampler(reader.sample_rate, RATE)
 
     def chunks(source):
+        if reader.sample_rate == RATE:
+            for samples in source:
+                for start in range(0, len(samples), BLOCK):
+                    yield samples[start:start + BLOCK]
+            return
         for samples in source:
             yield from converter.blocks(samples, block_size=BLOCK)
         yield from converter.blocks(np.empty(0), block_size=BLOCK, final=True)
@@ -190,8 +199,11 @@ def run(name):
                 # A genuine input pause starts a fresh timeline on resumption.
                 if deadline is None or (ready - before_read > .03 and ready > deadline):
                     deadline = ready
-                if deadline > ready:
-                    time.sleep(deadline - ready)
+                # A live write already contains a block of elapsed audio. Allow
+                # that block through immediately while pacing file playback.
+                delay = deadline - ready - BLOCK / RATE
+                if delay > 0:
+                    time.sleep(delay)
                 server.publish(frame)
                 deadline += len(frame) / RATE
                 before_read = time.monotonic()
