@@ -578,6 +578,7 @@ It's fun. Here are some ideas to get started:
 ## Related Projects
 
 - https://github.com/os6/nospeaker trackpad haptic motor API and waveform definitions
+- https://github.com/ds-kimi/keytremor detect mac keystrokes from accelerometer data
 - https://pirate.github.io/soundview/ (https://github.com/pirate/soundview)
 - https://github.com/olvvier/apple-silicon-accelerometer IOReg accelerometer reading code
 - https://github.com/EthanRDoesMC/KBPulse/ keyboard brightness code for M1, M2, M3, etc. macs
